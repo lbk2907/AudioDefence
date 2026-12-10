@@ -865,7 +865,9 @@ again whenever you like: it skips what is done.
 
 lists the keys in `C:\Android\Keys`, makes a new one — it asks for a name,
 **release** if you just press Enter — and chooses the one the compiler
-offers. See [A release](#a-release) for keeping it safe.
+offers. Every key opens with one password, `ANDROID_KEYS_PASSWORD`, which the
+tool asks you for before it makes the first. See [A release](#a-release) for
+the password, and for keeping the key safe.
 
 **7. Build.** In a new command prompt, double-click `compiler.py` and choose
 **Android build** (or type `py compiler.py --android`) — see
@@ -899,11 +901,38 @@ hand it on with the project. Every release has to be signed with it, or
 phones will not install it over the one they have. Git leaves out any key
 file put in the repository by mistake (`.p12`, `.jks` and `.keystore`).
 
+The key is the `.p12` file: a phone checks the key inside it, and never sees
+its password, which only opens the file on the computer. A copy of the file is
+the same key; a new file is another key, even with the same password.
+
+Every key in `C:\Android\Keys` opens with one password, the variable
+`ANDROID_KEYS_PASSWORD`, so the same password serves every project that signs
+with those keys. `android_keys.py` makes every key with it, and the build opens
+the key with it. It is written nowhere in the repository: it is kept for your
+own Windows user. Choice 3 of `android_keys.py` sets it: it asks for it twice,
+showing nothing as you type, and it needs at least six characters, with no %
+in it and no space at either end. Once it is set, the same choice changes it.
+Either way, every key in the folder is given the password, so that they all go
+on opening with it: a key that opens with the password set before is changed
+straight away, and for any other — a key made before with a password of its
+own — it asks for that key's password, or leaves it as it is if you just press
+Enter. A key given a new password is still the same key, so phones go on
+taking its updates; each is changed on a copy first, and put in place only once
+the copy opens with the new password. Back the keys up before you change it.
+
+A command prompt opened afterwards sees the password, and the compiler reads it
+even in an older one. Windows keeps it under your user's variables, which
+**Edit environment variables for your account**, in the Start menu, shows. On
+the Mac, the tool says the line to add to the file `.zprofile` in your home
+folder. Without the password, the key tool makes no key until it has one, and a
+signed build makes no APK and says why.
+
 The compiler asks where the key is whenever its choice makes the APK — Enter
 takes the one `AD_KEYSTORE` names, which `android_keys.py` sets, or the only
 key in `C:\Android\Keys` — and typed out, `--key` and the path does the same.
 A key made some other way, with its own alias and passwords, needs them in
-`AD_KEY_ALIAS`, `AD_KEYSTORE_PASSWORD` and `AD_KEY_PASSWORD` as well.
+`AD_KEY_ALIAS`, `AD_KEYSTORE_PASSWORD` and `AD_KEY_PASSWORD` as well; set,
+they take the place of `ANDROID_KEYS_PASSWORD`.
 
 With the key, the compiler's release build — or its Android build — signs the
 app and leaves it at `dist\AudioDefence-Android-<version>.apk`, the version
@@ -915,9 +944,10 @@ for when it updates itself. The app's version comes from `VERSION` as it is
 built — its name is the tag, and the number Android compares is the same
 digits run together, `26.10.01-1` being 26100101 — so every release is newer
 to Android than the one before. Without the compiler, `gradle assembleDebug`
-— or `assembleRelease`, with `AD_KEYSTORE` set — in the `android` folder
-leaves the app under `android\app\build\outputs\apk`. Gradle closes when a
-build ends, so it does not stay in memory or lock its folder.
+— or `assembleRelease`, with `AD_KEYSTORE` and `ANDROID_KEYS_PASSWORD` set —
+in the `android` folder leaves the app under `android\app\build\outputs\apk`.
+Gradle closes when a build ends, so it does not stay in memory or lock its
+folder.
 
 ### What gets downloaded
 

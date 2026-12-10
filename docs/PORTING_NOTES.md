@@ -193,8 +193,12 @@ they were.
   2026-10-01).  The platform and build tools the setup fetches and the compiler checks for are read from
   `compileSdk` and `buildToolsVersion` in `android/app/build.gradle`, as `appPython` is, so trying another
   is a change to one line (user request, 2026-10-01).  `tools/android_keys.py` makes the signing keys in `C:\Android\Keys`, with the store type and
-  the default alias and passwords it reads from `build.gradle`, never overwriting one, and chooses which
-  `AD_KEYSTORE` names; the compiler asks where the key is before any build that makes the APK, offering that
+  the default alias it reads from `build.gradle`, never overwriting one, and chooses which
+  `AD_KEYSTORE` names.  Every key opens with one password, `ANDROID_KEYS_PASSWORD`, set once for the
+  maintainer's own user and written nowhere in the repository, so one password serves every project that
+  signs with those keys; the key tool sets it (choice 3), makes keys with it, and on a change gives it to
+  every key in the folder, each on a copy put in place once it opens, and `build.gradle` opens them with it
+  (user request, 2026-12-10: the passwords had been written in `build.gradle`, which is public); the compiler asks where the key is before any build that makes the APK, offering that
   one, so anybody can build with their own key, and `build.gradle` takes another key's alias and passwords
   from `AD_KEY_ALIAS`, `AD_KEYSTORE_PASSWORD` and `AD_KEY_PASSWORD` (user request, 2026-10-01).  There is
   no Gradle wrapper, and no GitHub workflow: builds are made by hand (user's choice, 2026-10-01).  The app's
