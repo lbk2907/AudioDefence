@@ -3,24 +3,26 @@ compiler offers, and set the one password they all open with.
 
     py tools\\android_keys.py
 
-It lists the keys in C:\\Android\\Keys and says which is the default - the one AD_KEYSTORE names, which the
-compiler offers when it asks where the key is - then offers:
+It lists the keys in C:\\Android\\Keys and says which is the default - the one ANDROID_KEYSTORE names, which
+the compiler offers when it asks where the key is, here and in every project that signs with these keys - then
+offers:
 
 1. Make a new key.  It asks for a name (Enter alone for "release") and makes C:\\Android\\Keys\\<name>.p12
    with the JDK's keytool, with the store type and alias android/app/build.gradle signs with when nothing
    else is given (read from it), and the password ANDROID_KEYS_PASSWORD (3, below).  It never overwrites a
-   file.  With no default key, the new one becomes it.
+   file.  With no default key, the new one becomes it; otherwise the default stays as it was.
 2. Choose the default key: one of those, or a key file somewhere else, such as one you were given.
 3. Set the password, the one every key there opens with, for every project that signs with them: set once
    for this user, and written nowhere in the repository.  Once it is set, the same choice changes it.
-   Either way every key in the folder is given it, so that they all go on opening with it: a key that
-   opens with the password it had is changed straight away, and for any other it asks that key's own
-   password, or leaves it as it is.  A key keeps being the same key with a new password, so phones go on
-   taking its updates.  Each key is changed on a copy first, and put in place only once the copy opens
-   with the new password.
+   Either way every key in the folder, and the default key wherever it is, is given it, so that they all
+   go on opening with it: a key that opens with the password it had is changed straight away, and for any
+   other it asks that key's own password, or leaves it as it is.  A key keeps being the same key with a new
+   password, so phones go on taking its updates.  Each key is changed on a copy first, and put in place
+   only once the copy opens with the new password.
 
-AD_KEYSTORE and the password are set with setx, for this user alone; on the Mac it says the line to add to
-~/.zprofile.  The password is never shown, nor put on a command line but setx's.
+ANDROID_KEYSTORE and the password are set with setx, for this user alone, and every project that signs with
+these keys reads the same two; on the Mac it says the line to add to ~/.zprofile.  The password is never
+shown, nor put on a command line but setx's.
 """
 from __future__ import annotations
 
@@ -149,7 +151,7 @@ def give_password(keytool: str, path: str, old: str, env: dict) -> bool:
 
 def set_password() -> int:
     """Choice 3: set the password every key opens with, or change it, and give it to every key in the
-    folder."""
+    folder, and to the default key wherever it is."""
     keytool = find_keytool()
     if not keytool:
         say('There is no keytool: it comes with Java, step 2 of %s.' % setup.README)
@@ -163,8 +165,13 @@ def set_password() -> int:
     same = new == present
     env = dict(os.environ, **{NEW: new, OLD: present})
     given, left = [], []
-    for path in keys():
-        name = os.path.basename(path)
+    targets = keys()
+    default, _why = compiler.remembered_key()
+    if default and os.path.normcase(os.path.abspath(default)) not in map(os.path.normcase, targets):
+        targets.append(os.path.abspath(default))        # the default key follows the password, wherever it is
+    for path in targets:
+        inside = os.path.normcase(os.path.dirname(path)) == os.path.normcase(compiler.KEYS)
+        name = os.path.basename(path) if inside else path
         if opens(keytool, path, NEW, env):
             continue
         old = OLD
@@ -229,6 +236,7 @@ def make() -> int:
         if set_password() or not setup.saved(PASSWORD):
             say('No key was made.')
             return 1
+    before, _why = compiler.remembered_key()            # the default before this key, kept as it is (below)
     os.makedirs(compiler.KEYS, exist_ok=True)
     say('Making the key %s, with the password %s.' % (path, PASSWORD))
     try:
@@ -245,11 +253,15 @@ def make() -> int:
         say('keytool failed; what it said is above.')
         return 1
     say('Made.')
-    current, _why = compiler.remembered_key()
-    if os.environ.get('AD_KEYSTORE', '').strip() and current:
-        say('The default is still %s. To use the new key instead, run this again and choose it.' % current)
+    if before:
+        # the default stays, for every project that signs with these keys: named in ANDROID_KEYSTORE now if it
+        # was only the folder's one key, so that the new key beside it changes nothing (a release signed with
+        # another key would not install over the one players have)
+        if not setup.saved('ANDROID_KEYSTORE'):
+            setup.remember('ANDROID_KEYSTORE', before)
+        say('The default is still %s. To use the new key instead, run this again and choose it.' % before)
     else:
-        setup.remember('AD_KEYSTORE', path)
+        setup.remember('ANDROID_KEYSTORE', path)
         say('It is the default key now.')
     advice(path)
     return 0
@@ -268,7 +280,7 @@ def choose(found: list) -> int:
     else:
         say('There is no key %s. Nothing was changed.' % (typed or 'chosen'))
         return 1
-    setup.remember('AD_KEYSTORE', path)
+    setup.remember('ANDROID_KEYSTORE', path)
     say('The default key is %s.' % path)
     if os.path.normcase(os.path.dirname(path)) != os.path.normcase(compiler.KEYS):
         say('If it was made with another alias or another password than the ones this tool uses, set them in '
@@ -278,7 +290,7 @@ def choose(found: list) -> int:
 
 
 def main() -> int:
-    default = setup.saved('AD_KEYSTORE')
+    default = setup.saved('ANDROID_KEYSTORE')
     found = keys()
     say('Signing keys, in %s.' % compiler.KEYS)
     if not found:
@@ -287,10 +299,10 @@ def main() -> int:
         same = default and os.path.normcase(path) == os.path.normcase(os.path.abspath(default))
         say('  %d. %s%s' % (number, os.path.basename(path), ', the default' if same else ''))
     if default and not any(os.path.normcase(p) == os.path.normcase(os.path.abspath(default)) for p in found):
-        say('The default, AD_KEYSTORE, is %s%s.' % (default, '' if os.path.isfile(default) else
+        say('The default, ANDROID_KEYSTORE, is %s%s.' % (default, '' if os.path.isfile(default) else
                                                     ', which is not there'))
     elif not default:
-        say('None is the default: AD_KEYSTORE is not set.')
+        say('None is the default: ANDROID_KEYSTORE is not set.')
     present = setup.saved(PASSWORD)
     say('The password they open with, %s, is %s.' % (PASSWORD, 'set' if present else 'not set yet: choose 3'))
     say()

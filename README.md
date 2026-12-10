@@ -912,8 +912,8 @@ the key with it. It is written nowhere in the repository: it is kept for your
 own Windows user. Choice 3 of `android_keys.py` sets it: it asks for it twice,
 showing nothing as you type, and it needs at least six characters, with no %
 in it and no space at either end. Once it is set, the same choice changes it.
-Either way, every key in the folder is given the password, so that they all go
-on opening with it: a key that opens with the password set before is changed
+Either way, every key in the folder, and the default key wherever it is, is
+given the password, so that they all go on opening with it: a key that opens with the password set before is changed
 straight away, and for any other — a key made before with a password of its
 own — it asks for that key's password, or leaves it as it is if you just press
 Enter. A key given a new password is still the same key, so phones go on
@@ -928,8 +928,13 @@ folder. Without the password, the key tool makes no key until it has one, and a
 signed build makes no APK and says why.
 
 The compiler asks where the key is whenever its choice makes the APK — Enter
-takes the one `AD_KEYSTORE` names, which `android_keys.py` sets, or the only
-key in `C:\Android\Keys` — and typed out, `--key` and the path does the same.
+takes the default key, and typed out, `--key` and the path does the same. The
+default is the one the variable `ANDROID_KEYSTORE` names, which choice 2 of
+`android_keys.py` sets, or else the only key in `C:\Android\Keys`. Like the
+password, it is kept for your own user and serves every project that signs
+with these keys: choosing it in one project's key tool chooses it for all of
+them. Making a new key leaves the default as it was; to sign with the new key,
+choose it.
 A key made some other way, with its own alias and passwords, needs them in
 `AD_KEY_ALIAS`, `AD_KEYSTORE_PASSWORD` and `AD_KEY_PASSWORD` as well; set,
 they take the place of `ANDROID_KEYS_PASSWORD`.
@@ -944,7 +949,7 @@ for when it updates itself. The app's version comes from `VERSION` as it is
 built — its name is the tag, and the number Android compares is the same
 digits run together, `26.10.01-1` being 26100101 — so every release is newer
 to Android than the one before. Without the compiler, `gradle assembleDebug`
-— or `assembleRelease`, with `AD_KEYSTORE` and `ANDROID_KEYS_PASSWORD` set —
+— or `assembleRelease`, with `ANDROID_KEYSTORE` and `ANDROID_KEYS_PASSWORD` set —
 in the `android` folder leaves the app under `android\app\build\outputs\apk`.
 Gradle closes when a build ends, so it does not stay in memory or lock its
 folder.
@@ -2068,8 +2073,8 @@ is no cross-compiling to another system.
 | `--test` | run the result for ten seconds afterwards and read its log: that it found the game data, that the game's own HRTF is in use, and that it ended without a traceback |
 | `--dry-run` | print what would happen, build nothing — including every file that would land beside the executable |
 | `--no-package` | do not make the zip. A build otherwise ends by packing `dist\AudioDefence` into `dist\AudioDefence-Win-<version>.zip`, which is what a release's asset is and what the updater reads, warning first if `VERSION` is missing or `changelog.txt` still starts with `unrelease:` |
-| `--android` | build the Android app alone, and leave the changelog as it is: `dist\AudioDefence-Android-<version>.apk`, signed with the key `--key` or `AD_KEYSTORE` names, or `...-TEST.apk` without one. The other options are the desktop build's and do not apply |
-| `--key PATH` | sign the Android app with the key at PATH, rather than the one `AD_KEYSTORE` names or the only one in `C:\Android\Keys` |
+| `--android` | build the Android app alone, and leave the changelog as it is: `dist\AudioDefence-Android-<version>.apk`, signed with the key `--key` or `ANDROID_KEYSTORE` names, or `...-TEST.apk` without one. The other options are the desktop build's and do not apply |
+| `--key PATH` | sign the Android app with the key at PATH, rather than the one `ANDROID_KEYSTORE` names or the only one in `C:\Android\Keys` |
 
 ### Cutting a release
 

@@ -213,7 +213,7 @@ def first_build(ready: list, left: list) -> None:
             '- which take about 360 MB once Gradle has unpacked them, and it takes ten to twenty minutes. What '
             'follows is Gradle speaking.')
     env = dict(os.environ)
-    env.pop('AD_KEYSTORE', None)                        # this release is unsigned: only what it fetches counts
+    env.pop('ANDROID_KEYSTORE', None)                   # this release is unsigned: only what it fetches counts
     try:
         status = subprocess.run(compiler.gradle_command('assembleDebug', 'assembleRelease'),
                                 cwd=compiler.ANDROID, env=compiler.gradle_env(env),
@@ -292,7 +292,7 @@ def main(argv=None) -> int:
     sdk = set_android_home(sdkmanager, ready, left)
     fetch_sdk_parts(sdk, sdkmanager, java, ready, left, optional)
     first_build(ready, left)
-    saved('AD_KEYSTORE')                                # one chosen since this prompt opened counts
+    saved('ANDROID_KEYSTORE')                           # one chosen since this prompt opened counts
     key, _why = compiler.remembered_key()
     say()
     say('Summary.')

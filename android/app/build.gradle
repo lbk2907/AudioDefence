@@ -106,16 +106,17 @@ android {
         }
     }
 
-    // The release is signed with the project's own permanent key: AD_KEYSTORE names the key file (a .p12)
-    // when a release is built.  Every release has to be signed with this same key, or Android refuses to
-    // install it over the one a player already has.  The key file itself is the secret; its password only
-    // opens it.  The password is ANDROID_KEYS_PASSWORD, the one password every key in C:\Android\Keys opens
-    // with, set for the maintainer's own user and written nowhere in the repository; tools/android_keys.py
-    // sets it, and makes every key with it and the alias below.  A key made some other way gives its own in
-    // AD_KEY_ALIAS, AD_KEYSTORE_PASSWORD and AD_KEY_PASSWORD.
+    // The release is signed with the project's own permanent key: ANDROID_KEYSTORE names the key file (a
+    // .p12) when a release is built.  Every release has to be signed with this same key, or Android refuses
+    // to install it over the one a player already has.  The key file itself is the secret; its password only
+    // opens it.  ANDROID_KEYSTORE and ANDROID_KEYS_PASSWORD are the default key and the one password every
+    // key in C:\Android\Keys opens with, for every project that signs with them: set for the maintainer's own
+    // user and written nowhere in the repository.  tools/android_keys.py sets both, and makes every key with
+    // the password and the alias below.  A key made some other way gives its own in AD_KEY_ALIAS,
+    // AD_KEYSTORE_PASSWORD and AD_KEY_PASSWORD.
     signingConfigs {
         release {
-            def keystore = System.getenv('AD_KEYSTORE')
+            def keystore = System.getenv('ANDROID_KEYSTORE')
             if (keystore) {
                 def password = System.getenv('ANDROID_KEYS_PASSWORD')
                 storeFile file(keystore)
@@ -135,7 +136,7 @@ android {
     buildTypes {
         release {
             minifyEnabled false
-            if (System.getenv('AD_KEYSTORE')) {
+            if (System.getenv('ANDROID_KEYSTORE')) {
                 signingConfig = signingConfigs.release
             }
         }

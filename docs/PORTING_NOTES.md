@@ -180,31 +180,33 @@ they were.
   second copy of the game to keep in step.  The desktop's launcher and the modules only its speech and haptics
   use (`__main__.py`, `haptic_audio`, `macspeech`, `remotezip`, `speech_audio`, `speech_stream`) are left out
   of the APK. It is built by hand on a computer, with Gradle 8.13: `gradle assembleDebug` for a test build, or
-  `assembleRelease` with `AD_KEYSTORE` naming the project's permanent key for a release - or by `compiler.py`,
+  `assembleRelease` with `ANDROID_KEYSTORE` naming the permanent key for a release - or by `compiler.py`,
   whose release build runs the second after the desktop's and puts `AudioDefence-Android-<version>.apk` in
   `dist`, and whose `--android` runs either alone (user request, 2026-10-01).  `tools/android_setup.py` does
   the setup a script can - checks the installed tools with the compiler's own checks, sets `ANDROID_HOME`,
-  fetches the SDK's parts and runs the first build for what it fetches - and with `--phone` puts the newest APK
-  in `dist` on a phone with adb, so the README keeps only the downloads and installs (user request,
-  2026-10-01).  Once that first build - a test build and an unsigned release, since the release's checks
-  fetch parts the test build does not - has filled Gradle's cache, the compiler runs Gradle with
-  `--offline`, so a build downloads nothing: a part it finds missing is said, and leaves
-  `android/.gradle/fetch-needed` so that the setup tool builds online again and fetches it (user request,
-  2026-10-01).  The platform and build tools the setup fetches and the compiler checks for are read from
-  `compileSdk` and `buildToolsVersion` in `android/app/build.gradle`, as `appPython` is, so trying another
-  is a change to one line (user request, 2026-10-01).  `tools/android_keys.py` makes the signing keys in `C:\Android\Keys`, with the store type and
-  the default alias it reads from `build.gradle`, never overwriting one, and chooses which
-  `AD_KEYSTORE` names.  Every key opens with one password, `ANDROID_KEYS_PASSWORD`, set once for the
-  maintainer's own user and written nowhere in the repository, so one password serves every project that
-  signs with those keys; the key tool sets it (choice 3), makes keys with it, and on a change gives it to
-  every key in the folder, each on a copy put in place once it opens, and `build.gradle` opens them with it
-  (user request, 2026-12-10: the passwords had been written in `build.gradle`, which is public); the compiler asks where the key is before any build that makes the APK, offering that
-  one, so anybody can build with their own key, and `build.gradle` takes another key's alias and passwords
-  from `AD_KEY_ALIAS`, `AD_KEYSTORE_PASSWORD` and `AD_KEY_PASSWORD` (user request, 2026-10-01).  There is
-  no Gradle wrapper, and no GitHub workflow: builds are made by hand (user's choice, 2026-10-01).  The app's
-  version is read from `VERSION` as the build is set up: `versionName` is the tag and `versionCode` its digits
-  as one number, yymmddNN (`26.10.01-1` is 26100101, 99123199 at the most), so each release is newer to
-  Android than the last.  The first builds were fixed at version code 11.
+  fetches the SDK's parts and runs the first build for what it fetches - and with `--phone` puts the newest
+  APK in `dist` on a phone with adb, so the README keeps only the downloads and installs (user request,
+  2026-10-01).  Once that first build - a test build and an unsigned release, since the release's checks fetch
+  parts the test build does not - has filled Gradle's cache, the compiler runs Gradle with `--offline`, so a
+  build downloads nothing: a part it finds missing is said, and leaves `android/.gradle/fetch-needed` so that
+  the setup tool builds online again and fetches it (user request, 2026-10-01).  The platform and build tools
+  the setup fetches and the compiler checks for are read from `compileSdk` and `buildToolsVersion` in
+  `android/app/build.gradle`, as `appPython` is, so trying another is a change to one line (user request,
+  2026-10-01).  `tools/android_keys.py` makes the signing keys in `C:\Android\Keys`, with the store type and
+  the default alias it reads from `build.gradle`, never overwriting one, and chooses which `ANDROID_KEYSTORE`
+  names (`AD_KEYSTORE` until 2026-12-10: renamed at the user's request, as one default key for every project
+  that signs with these keys; a new key leaves it as it was).  Every key opens with one password,
+  `ANDROID_KEYS_PASSWORD`, set once for the maintainer's own user and written nowhere in the repository, so
+  one password serves every project that signs with those keys; the key tool sets it (choice 3), makes keys
+  with it, and on a change gives it to every key in the folder and the default key wherever it is, each on a
+  copy put in place once it opens, and `build.gradle` opens them with it (user request, 2026-12-10: the
+  passwords had been written in `build.gradle`, which is public); the compiler asks where the key is before
+  any build that makes the APK, offering that one, so anybody can build with their own key, and `build.gradle`
+  takes another key's alias and passwords from `AD_KEY_ALIAS`, `AD_KEYSTORE_PASSWORD` and `AD_KEY_PASSWORD`
+  (user request, 2026-10-01).  There is no Gradle wrapper, and no GitHub workflow: builds are made by hand
+  (user's choice, 2026-10-01).  The app's version is read from `VERSION` as the build is set up: `versionName`
+  is the tag and `versionCode` its digits as one number, yymmddNN (`26.10.01-1` is 26100101, 99123199 at the
+  most), so each release is newer to Android than the last.  The first builds were fixed at version code 11.
 * **Starting.**  `MainActivity` unpacks the game's data - `game/`, the language files and `VERSION` - into the
   app's own files folder, then calls `android_main.run`, the phone's main loop - `__main__` with pygame's
   events replaced by the touches the Java side collects (`TouchView`, `Bridge`).

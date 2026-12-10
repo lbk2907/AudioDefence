@@ -30,8 +30,8 @@ keyboard (from a script), it is the release build straight away, without the men
 
 The release build ends by building the Android app from the same VERSION, with Gradle in android\\, and
 puts it in dist as AudioDefence-Android-<VERSION>.apk, the name the app's updater looks for on a release.
-It is signed with a release key: the one --key names, or else the one AD_KEYSTORE names, or else the only
-key in C:\\Android\\Keys (tools\\android_keys.py makes them, and chooses which AD_KEYSTORE names), opened
+It is signed with a release key: the one --key names, or else the one ANDROID_KEYSTORE names, or else the only
+key in C:\\Android\\Keys (tools\\android_keys.py makes them, and chooses which ANDROID_KEYSTORE names), opened
 with ANDROID_KEYS_PASSWORD, the one password every key there opens with.  From the menu the compiler asks
 where the key is, offering that one.  With no key or no password, or with the Android tools missing, the
 release build makes no APK and says why, and the game's own build is unaffected.  --android builds the
@@ -739,9 +739,9 @@ FETCH_NEEDED = os.path.join(ANDROID, '.gradle', 'fetch-needed')
 def user_setting(name: str) -> str:
     """A variable as it stands for this user now.  A command prompt keeps the environment it was opened with,
     so a variable changed since - by setx, by tools/android_keys.py, or by hand - still has its old value in
-    it: the key tool said the default key "is not there" after the user had renamed it and pointed
-    AD_KEYSTORE at the new name.  On Windows, when this prompt's value names nothing that exists, the user's
-    own setting is read instead, and taken into this run's environment for Gradle and the checks."""
+    it: the key tool said the default key "is not there" after the user had renamed it and pointed the
+    setting at the new name.  On Windows, when this prompt's value names nothing that exists, the user's own
+    setting is read instead, and taken into this run's environment for Gradle and the checks."""
     value = os.environ.get(name, '').strip()
     if not host.WINDOWS or (value and os.path.exists(value)):
         return value
@@ -758,16 +758,17 @@ def user_setting(name: str) -> str:
 
 
 def remembered_key() -> tuple[str, str]:
-    """The release key to offer: the file AD_KEYSTORE names, or else the only key in C:\\Android\\Keys; or ''
-    and why there is none."""
-    path = user_setting('AD_KEYSTORE')
+    """The release key to offer: the file ANDROID_KEYSTORE names, or else the only key in C:\\Android\\Keys;
+    or '' and why there is none.  The same setting chooses the key for every project that signs with them."""
+    path = user_setting('ANDROID_KEYSTORE')
     if path:
-        return (path, '') if os.path.isfile(path) else ('', 'AD_KEYSTORE names %s, which is not there' % path)
+        return ((path, '') if os.path.isfile(path) else
+                ('', 'ANDROID_KEYSTORE names %s, which is not there' % path))
     keys = sorted(glob.glob(os.path.join(KEYS, '*.p12')))
     if len(keys) == 1:
         return keys[0], ''
     if keys:
-        return '', ('there are %d keys in %s and AD_KEYSTORE chooses none of them: choose one with %s'
+        return '', ('there are %d keys in %s and ANDROID_KEYSTORE chooses none of them: choose one with %s'
                     % (len(keys), KEYS, KEY_TOOL))
     return '', 'there is no release key: make one with %s' % KEY_TOOL
 
@@ -874,10 +875,10 @@ def build_android(release: bool, given: str = '') -> tuple[int, str]:
                                        % '; '.join(problem.split(': ')[0] for problem in found))
     env = dict(os.environ)
     if key:
-        env['AD_KEYSTORE'] = key                        # what android/app/build.gradle signs with
+        env['ANDROID_KEYSTORE'] = key                        # what android/app/build.gradle signs with
         say('  signing it with %s.' % key)
     else:
-        env.pop('AD_KEYSTORE', None)                    # a test build signs with this computer's own key
+        env.pop('ANDROID_KEYSTORE', None)                    # a test build signs with this computer's own key
         say("  %s, so this is a test build, signed with this computer's own key: it cannot install over a "
             "release, nor a release over it." % no_key)
     task, kind = ('assembleRelease', 'release') if key else ('assembleDebug', 'debug')
@@ -944,7 +945,8 @@ def main(argv=None) -> int:
     parser.add_argument('--android', action='store_true',
                         help='build the Android app alone, and leave the changelog as it is')
     parser.add_argument('--key', metavar='PATH', default='',
-                        help='sign the Android app with the key at PATH, rather than the one AD_KEYSTORE names')
+                        help='sign the Android app with the key at PATH, rather than the one ANDROID_KEYSTORE '
+                             'names')
     args = parser.parse_args(argv)
     os.chdir(HERE)                                      # the paths above are relative to the project
     if args.android:                                    # nothing of the desktop's: the other flags are its
