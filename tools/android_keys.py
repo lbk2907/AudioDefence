@@ -85,8 +85,8 @@ def advice(path: str) -> None:
 
 
 def ask_password() -> str:
-    """The new password, typed twice and never shown; '' when Enter alone was pressed, the two differ or it cannot
-    be used."""
+    """The new password, typed twice and never shown; '' when Enter alone was pressed, the two differ or it
+    cannot be used."""
     say('Nothing is shown as you type.')
     try:
         first = getpass.getpass('The new password, then Enter: ')
@@ -163,9 +163,9 @@ def set_password() -> int:
         return 1
     present = setup.saved(PASSWORD)
     if present:
-        say('A password is set already, and the keys open with it. To change it, type the new password you want '
-            'every key to open with from now on, not the one set now: the keys that open with the one set now '
-            'are changed to it. To keep the password as it is, press Enter.')
+        say('A password is set already, and the keys open with it. To change it, type the new password you '
+            'want every key to open with from now on, not the one set now: the keys that open with the one set '
+            'now are changed to it. To keep the password as it is, press Enter.')
     else:
         say('No password is set yet. Type the password you want every key in %s to open with from now on. A '
             'key there that opens with another password is asked about next: type that key\'s own password, '
@@ -279,8 +279,17 @@ def make() -> int:
 
 
 def choose(found: list) -> int:
+    if found:
+        say('The keys in %s:' % compiler.KEYS)
+        for number, path in enumerate(found, 1):
+            say('  %d. %s' % (number, os.path.basename(path)))
+    else:
+        say('There are no keys in %s.' % compiler.KEYS)
     try:
-        typed = input('Type the number of the key, or the path to a key file somewhere else, then Enter: ')
+        typed = input(('Type 1 for %s' % os.path.basename(found[0]) if len(found) == 1 else
+                       'Type the number of the key, 1 to %d' % len(found)) +
+                      ', or the path to a key file somewhere else, then Enter: ' if found else
+                      'Type the path to a key file, then Enter: ')
     except EOFError:
         typed = ''
     typed = typed.strip().strip('"')
@@ -306,14 +315,18 @@ def main() -> int:
     say('Signing keys, in %s.' % compiler.KEYS)
     if not found:
         say('There are none yet.')
+    only = not default and len(found) == 1             # the only key there is the default without being named
     for number, path in enumerate(found, 1):
-        same = default and os.path.normcase(path) == os.path.normcase(os.path.abspath(default))
+        same = only or (default and os.path.normcase(path) == os.path.normcase(os.path.abspath(default)))
         say('  %d. %s%s' % (number, os.path.basename(path), ', the default' if same else ''))
     if default and not any(os.path.normcase(p) == os.path.normcase(os.path.abspath(default)) for p in found):
         say('The default, ANDROID_KEYSTORE, is %s%s.' % (default, '' if os.path.isfile(default) else
                                                     ', which is not there'))
-    elif not default:
-        say('None is the default: ANDROID_KEYSTORE is not set.')
+    elif only:
+        say('It is the default, being the only key here. ANDROID_KEYSTORE does not name it yet: choose it with '
+            '2 to name it, so that it stays the default whatever else is put in the folder.')
+    elif not default and found:
+        say('None is the default: ANDROID_KEYSTORE is not set. Choose one with 2.')
     present = setup.saved(PASSWORD)
     say('The password they open with, %s, is %s.' % (PASSWORD, 'set' if present else 'not set yet: choose 3'))
     say()
