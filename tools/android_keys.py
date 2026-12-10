@@ -85,13 +85,18 @@ def advice(path: str) -> None:
 
 
 def ask_password() -> str:
-    """The new password, typed twice and never shown; '' when the two differ or it cannot be used."""
+    """The new password, typed twice and never shown; '' when Enter alone was pressed, the two differ or it cannot
+    be used."""
     say('Nothing is shown as you type.')
     try:
-        first = getpass.getpass('Type the password, then Enter: ')
-        again = getpass.getpass('Type it again, then Enter: ')
+        first = getpass.getpass('The new password, then Enter: ')
+        if not first:
+            say('Nothing was changed.')
+            return ''
+        again = getpass.getpass('The new password again, to be sure, then Enter: ')
     except (EOFError, KeyboardInterrupt):
         say()
+        say('Nothing was changed.')
         return ''
     if first != again:
         say('The two were not the same. Nothing was changed.')
@@ -157,8 +162,14 @@ def set_password() -> int:
         say('There is no keytool: it comes with Java, step 2 of %s.' % setup.README)
         return 1
     present = setup.saved(PASSWORD)
-    say('The password every key in %s opens with is set; type the new one.' % compiler.KEYS if present else
-        'Type the password every key in %s is to open with.' % compiler.KEYS)
+    if present:
+        say('A password is set already, and the keys open with it. To change it, type the new password you want '
+            'every key to open with from now on, not the one set now: the keys that open with the one set now '
+            'are changed to it. To keep the password as it is, press Enter.')
+    else:
+        say('No password is set yet. Type the password you want every key in %s to open with from now on. A '
+            'key there that opens with another password is asked about next: type that key\'s own password, '
+            'and it is given the new one. To stop, press Enter.' % compiler.KEYS)
     new = ask_password()
     if not new:
         return 1

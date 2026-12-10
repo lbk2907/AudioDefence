@@ -911,7 +911,9 @@ with those keys. `android_keys.py` makes every key with it, and the build opens
 the key with it. It is written nowhere in the repository: it is kept for your
 own Windows user. Choice 3 of `android_keys.py` sets it: it asks for it twice,
 showing nothing as you type, and it needs at least six characters, with no %
-in it and no space at either end. Once it is set, the same choice changes it.
+in it and no space at either end. Once it is set, the same choice changes it:
+it asks for the new password, the one the keys are to open with from now on,
+and Enter alone leaves it as it is.
 Either way, every key in the folder, and the default key wherever it is, is
 given the password, so that they all go on opening with it: a key that opens with the password set before is changed
 straight away, and for any other — a key made before with a password of its
