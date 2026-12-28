@@ -41,6 +41,16 @@ def exists(name: str) -> bool:
     return _load(name) is not None
 
 
+def read_ahead() -> None:
+    """PORT ADDITION: read what the menus open on - the worlds, their challenges, the tarot cards and the
+    game's strings - so that the menu that wants them first finds them read (`App.get_ready`)."""
+    for world in (plist_ro('challenges_index') or {}).values():
+        for name in (world or {}).get('challenges') or []:
+            plist_ro(name)
+    plist_ro('Tarot')
+    _strings()
+
+
 @lru_cache(maxsize=1)
 def _strings() -> dict:
     path = paths.bundle_path('en.lproj', 'Localizable.strings')

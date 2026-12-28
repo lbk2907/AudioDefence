@@ -3800,11 +3800,37 @@ they were.
   and measures the rate boost on a thread of its own, with a voice of its own (`_Sapi.measure_boost`, the result
   kept for every `_Sapi`, being the voice's own fact), and then asks the game's thread to make the voice, which
   is about 25 ms.  comtypes sets COM up only on the thread that first imports it, so `_Sapi.__init__` now does
-  so itself.  The menu music is decoded while the logo shows too (`App.prewarm_menu_music`): its playlist is
+  so itself.  The menu music is decoded while the logo shows too (`App.get_ready`): its playlist is
   activated only as the main menu opens, which queued the decoding and had the sting's `play` take it straight
   back onto the game's thread, 70 to 190 ms before "Main Menu" was said.  Checked through a real start-up: the
   holds gone, "Main Menu" said 10 ms after its screen, Play open in 28 ms; and heard through SAPI 5 made the
   usual way, asked for at once while still loading, and with a chosen voice and the boost on.
+
+  The rest of what held the first keys (user report, 2026-12-28: now and then Play, pressed as soon as the game
+  is up, opens late).  Keys are read on the thread that runs the game, so whatever it stops to load, they wait
+  for.  Timed through the real launch on a silent device, with the keys pressed as each screen came up:
+
+  - The intro's atmosphere, `OPENER_STEREO_ATMOS`, was decoded on the game's thread as the intro began: 0.3 to 1 s,
+    and the Enter that skips the intro waited behind it.  So were the recordings the tutorials open on (0.28 s
+    for `tutorial_1`'s) and the arena's base sound (0.35 to 0.5 s).  The original opens every file on the engine's
+    queue (`activate:` 0x1001047fc), so scripted sounds (`ADSound.play`) and the base sound now load as the menu
+    music and the ambience did already, in the background (`set_stream`).  The zombies' ambience was set to only
+    after `play`, one line too late to matter.
+  - A sound told to play and still being decoded is `S3DSound.waiting`.  Stopped, it never starts, where it used
+    to start once it was loaded; paused, it starts on `resume`; asked to play again, it starts once.  A scripted
+    sound's clock stands still while it waits (`ADSound.update`), so a line that loads slowly is still heard to
+    its end.
+  - The Play menu read the 31 files it counts the stars from as it opened, 40 to 85 ms with the disk warm.
+    While the logo shows, `App.get_ready` has the background threads decode the menus' button sounds, the
+    intro's atmosphere and the menu music, in that order, and read those files, the tarot cards, the strings
+    and the updater's modules (`App.read_ahead`).
+  - `_Sapi.configure` still put the voice, rate and volume on the game's thread's own `SpVoice`, which has not
+    spoken since the speaking moved to a thread of its own: 50 ms as the second speech was made, and at every
+    change in Settings.  It only hands them to the voice that speaks now.
+
+  Before and after, from the Enter: the intro skipped in 830 to 1045 ms, now 7 to 14; Play open in 81 to 85 ms, now
+  14 to 29; the longest hold as a challenge starts 350 to 390 ms, now 57.  Short sounds are still decoded where
+  they are played when the background has not reached them: a shot must not wait behind a piece of music.
 
 ## Original quirks kept on purpose
 

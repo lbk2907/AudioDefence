@@ -90,6 +90,8 @@ class ADSound:
 
     def update(self, dt: float) -> None:                      # 0x1000b3914
         if self._state == 2:
+            if self.sound is not None and self.sound.waiting:
+                return                                        # PORT ADDITION: its time starts as it is heard (play)
             dur = self.sound.duration if self.sound is not None else 0.0
             if self.start_music_before_end > 0.0 and not self.started_main_menu_music:
                 # The menu music comes in under the end of a challenge's closing line, so it is already
@@ -145,6 +147,11 @@ class ADSound:
                 self.sound.set_spatialized(True)
                 self.sound.set_planar((self.position[0], self.position[1], 0.0))
         if self.sound is not None:
+            # PORT ADDITION (user report, 2026-12-28): one that is not decoded yet is decoded in the background,
+            # as the original opens every file off the main thread (activate: 0x1001047fc).  Done here it held
+            # the game, and any key pressed: 0.3 to 1 s for the intro's atmosphere, and less for the lines the
+            # tutorials open on.
+            self.sound.set_stream(True)
             self.sound.play(self.loop)
             if self.gain > 0.0:
                 self.sound.set_gain(self.gain)
@@ -179,7 +186,7 @@ class ADSound:
                 self.sound.stop()
 
     def pause(self) -> None:                                  # 0x1000b45c0
-        self.sound_was_playing = bool(self.sound is not None and self.sound.playing)
+        self.sound_was_playing = bool(self.sound is not None and (self.sound.playing or self.sound.waiting))
         if self.sound is not None:
             self.sound.pause()
 

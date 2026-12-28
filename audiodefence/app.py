@@ -7,6 +7,7 @@ ported yet are requested by their original class name; the host decides what to 
 from __future__ import annotations
 
 import logging
+import threading
 
 from .platform.runloop import RunLoop
 from .platform.tracker import Tracker
@@ -62,19 +63,42 @@ class App:
         prepare = getattr(Speech.shared(), 'prepare_second', None)   # the desktop's; the phone makes its own
         if prepare is not None:
             RunLoop.main().call_later(0.5, prepare)
-        self.prewarm_menu_music()
+        self.get_ready()
+
+    #: PORT ADDITION: what is heard first, the quick ones first: the menus' button sounds, the intro's atmosphere,
+    #: and the main menu's music for a player who skips the intro
+    HEARD_FIRST = (('buttons', 'click_button'), ('buttons', 'back_button'), ('buttons', 'start_button'),
+                   ('buttons', 'start_level_button'), ('opener', 'OPENER_STEREO_ATMOS'),
+                   ('main_menu', 'main_menu_open'), ('main_menu', 'main_menu_theme'))
+
+    @classmethod
+    def get_ready(cls) -> None:
+        """PORT ADDITION (user reports, 2026-11-02 and 2026-12-28): while the logo shows, when no key is waited
+        for, the background threads get ready what the intro, the main menu and the Play menu are about to need.
+
+        Keys are read on the thread that runs the game, so whatever that thread stops to load holds them.  The
+        menu music was decoded as the main menu opened (70 to 190 ms), the intro's atmosphere as the intro
+        did (0.3 to 1 s, and the Enter that skips the intro waited behind it), and the Play menu read the 31
+        files it counts the stars from as it opened."""
+        from .s3d import decoder
+        engine = S3DEngine.engine()
+        sounds = []
+        for playlist, name in cls.HEARD_FIRST:
+            pl = engine.play_list_with_name(playlist)
+            sounds.append(pl.sound(name) if pl is not None else None)
+        decoder.prewarm([sound.path for sound in sounds if sound is not None])
+        threading.Thread(target=cls.read_ahead, name='read-ahead', daemon=True).start()
 
     @staticmethod
-    def prewarm_menu_music() -> None:
-        """PORT ADDITION (user report, 2026-11-02): the menu music decoded on the background threads while the
-        logo shows.  Its playlist is activated only as the main menu opens, so the decoding was queued that
-        moment and taken straight back onto the game's thread by the sting's `play`, which held the game for 70
-        to 190 ms, and "Main Menu" was said that much late."""
-        from .s3d import decoder
-        pl = S3DEngine.engine().play_list_with_name('main_menu')
-        if pl is not None:
-            decoder.prewarm([s.path for s in (pl.sound('main_menu_open'), pl.sound('main_menu_theme'))
-                             if s is not None])
+    def read_ahead() -> None:
+        """`get_ready`'s files, on a thread of their own.  They are kept once read, so a menu that opens
+        sooner than this gets to its files reads them itself, as it always did."""
+        try:
+            from .game import data
+            data.read_ahead()
+            from .ui import updates  # noqa: F401  (Python's network library comes with it)
+        except Exception:                                  # whatever needs them says what is wrong
+            log.exception('could not read ahead')
 
     def run_sanity_check(self) -> None:                   # 0x100081014
         from .game.brick_manager import BrickManager

@@ -76,7 +76,8 @@ class AmbientManager:
         if self.base_sound is not None:
             self.base_sound.set_planar((4.0, 0.0, 0.0))
             self.base_sound.set_spatialized(True)
-            self.base_sound.play(True)
+            self.base_sound.set_stream(True)              # PORT ADDITION: decoded in the background, as the
+            self.base_sound.play(True)                    # ambience above is: here it held the game 0.4 s
 
     def random_position_at_distance(self, distance: int):   # 0x1000987f8
         a = (float(crand.c_mod(crand.rand(), 360)) * PI_D) / 180.0
@@ -150,7 +151,7 @@ class AmbientManager:
 
     def play_enemy_ambiant_with_name(self, name, force_stop: bool) -> None:   # 0x100098fc8
         cur = self.enemy_ambiant_sound
-        if cur is not None and cur.playing:
+        if cur is not None and (cur.playing or cur.waiting):
             if cur.key == name:
                 return
             if force_stop:
@@ -158,8 +159,8 @@ class AmbientManager:
         log.info('Play ambiant :%s', name)
         self.enemy_ambiant_sound = self.enemies_playlist.sound(name) if self.enemies_playlist else None
         if self.enemy_ambiant_sound is not None:
+            self.enemy_ambiant_sound.set_stream(True)     # before `play`, which is what decodes it otherwise
             self.enemy_ambiant_sound.play(True)
-            self.enemy_ambiant_sound.set_stream(True)
             self.enemy_ambiant_sound.set_gain(0.085)
 
     def stop_ambiant(self) -> None:                       # 0x100099144
@@ -174,7 +175,8 @@ class AmbientManager:
                 continue
             if t.ambiant_name is None or t.ambiant_name != key:
                 continue
-            if self.enemy_ambiant_sound is not None and self.enemy_ambiant_sound.playing:
+            if self.enemy_ambiant_sound is not None and (self.enemy_ambiant_sound.playing
+                                                         or self.enemy_ambiant_sound.waiting):
                 return True
         return False
 
@@ -224,8 +226,9 @@ class AmbientManager:
         enemy ambience is a zombie making a noise - a Chainsaw revving - and that is not the room, so it
         pauses with everything else the zombies are doing.
         """
-        if self.enemy_ambiant_sound is not None and self.enemy_ambiant_sound.playing:
-            self.enemy_ambiant_sound.pause()
+        sound = self.enemy_ambiant_sound
+        if sound is not None and (sound.playing or sound.waiting):
+            sound.pause()
 
     def resume(self) -> None:                             # 0x1000999e8
         if self.enemy_ambiant_sound is not None:

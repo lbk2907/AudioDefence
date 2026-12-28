@@ -657,6 +657,7 @@ class S3DSound:
         self._loading = False
         self._load_generation = 0
         self._load_waiters: list = []
+        self._held = False             # PORT ADDITION: paused while `waiting`
         self.copies: list = []         # PORT ADDITION: see copy()
         self.volume = 1.0              # PORT ADDITION: see set_volume()
 
@@ -700,6 +701,11 @@ class S3DSound:
         self.al.alGetSourcei(self._source, oal.AL_SOURCE_STATE, ctypes.byref(v))
         return v.value == oal.AL_PLAYING
 
+    @property
+    def waiting(self) -> bool:
+        """PORT ADDITION: told to play and not started yet, its file still being decoded in the background."""
+        return self.play_when_loaded
+
     def elapsed_time(self) -> float:
         """Seconds played so far (port helper: AL_SEC_OFFSET of the source, 0 without one)."""
         if not self._source:
@@ -730,6 +736,7 @@ class S3DSound:
             data, rate = decoder.decode(self.path)
         except Exception:
             log.exception('cannot open sound file %s', self.path)
+            self.play_when_loaded = False
             return
         self._opened(data, rate, completion)
 
@@ -742,6 +749,7 @@ class S3DSound:
             data, rate = decoder.decode(self.path)
         except Exception:
             log.exception('cannot open sound file %s', self.path)
+            self.play_when_loaded = False
             return
         self._opened(data, rate, None)
         for completion in waiters:
@@ -754,10 +762,13 @@ class S3DSound:
         self._open_variant = 'mono' if self.spatialized else None   # client format fixed at open time
         if completion is not None:
             self.engine.dispatch(completion)
-        if self.play_when_loaded:                                   # soundFileOpen block 0x10010478c
-            self.play_when_loaded = False
-            self._setup_either()
-            self._setup_complete(self.stored_fade, self.looping)
+        if self.play_when_loaded and not self._held:                # soundFileOpen block 0x10010478c
+            self._start_waiting()
+
+    def _start_waiting(self) -> None:
+        self.play_when_loaded = False
+        self._setup_either()
+        self._setup_complete(self.stored_fade, self.looping)
 
     def deactivate(self) -> None:                                   # 0x100102dc8
         if self._loading:                                           # a background load is dropped
@@ -823,6 +834,9 @@ class S3DSound:
 
     # --- playback --------------------------------------------------------------------------------
     def play(self, loop: bool = False, fadein: float = 0.0) -> None:  # -[S3DSound play:fadein:] 0x100105eb8
+        if self.waiting:                                            # PORT ADDITION: it starts once, when it can
+            self.looping, self.stored_fade = bool(loop), fadein
+            return
         if self.active:
             self.restart = True
             self.stop()
@@ -888,6 +902,9 @@ class S3DSound:
         self.engine.dispatcher.start_tracking(self)
 
     def stop(self) -> None:                                         # 0x10010690c
+        if self.waiting:                                            # PORT ADDITION: and stopped, never starts
+            self.play_when_loaded = self.active = self._held = False
+            return
         if self.active:
             if self.stopping:
                 return
@@ -933,6 +950,7 @@ class S3DSound:
 
     def pause(self) -> None:                                        # 0x100105680
         self.play_rate = 0.0
+        self._held = self.waiting                                   # PORT ADDITION: it starts on `resume`
         if self._source:
             self.al.alSourcePause(self._source)
             self._paused = True
@@ -943,6 +961,11 @@ class S3DSound:
         # only resumes a source that is really paused: alSourcePlay on a stopped one would start it again
         # from the beginning (an enemy's ambience returning over the menus after the game ended).
         self.play_rate = 1.0
+        if self._held:                                              # PORT ADDITION: see pause
+            self._held = False
+            if self.waiting and self.loaded:
+                self._start_waiting()
+            return
         if self._source and self._paused and self._source_state() == oal.AL_PAUSED:
             self.al.alSourcePlay(self._source)
         self._paused = False
