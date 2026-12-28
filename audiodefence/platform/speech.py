@@ -375,8 +375,22 @@ class _SapiThread(threading.Thread):
             token = self.client.CreateObject('SAPI.SpVoice').Voice
         if token.Id != self.voice.Voice.Id:
             self.voice.Voice = token
+            if not self.rendering and not self.streaming:
+                self._cut_what_is_playing()               # the voice before it, still speaking
+                self._open_the_card()
         self.voice.Rate = rate
         self.voice.Volume = volume
+
+    def _open_the_card(self) -> None:
+        """Windows' output, in the quality of the voice that is on now.
+
+        SAPI opens the card in the quality of the voice it is first asked with, Control Panel's, and keeps it: with
+        a 16 kHz voice there every voice chosen in the game came out at 16 kHz, a 22 kHz one too, and starting the
+        game again changed nothing (user report, 2026-12-28).  Handed over again, with leave to change its shape,
+        it follows the voice."""
+        self.voice.AllowAudioOutputFormatChangesOnNextSet = True
+        self.voice.AudioOutputStream = self.card
+        self.audio = None                                 # its ISpeechAudio is asked for again
 
     def _audio_stream(self):
         """The voice's own output, as the interface that can stop what is on its way to the card."""
@@ -575,10 +589,9 @@ class _SapiThread(threading.Thread):
             if self.streaming:
                 self.voice.Speak('', _Sapi.SVSF_ASYNC | _Sapi.SVSF_PURGE)
                 self.sapi.player().stop()                 # and what the game already holds of that line
-            self.voice.AudioOutputStream = self.card
+            self._open_the_card()
             told = self.streaming
             self.rendering = self.streaming = False
-            self.audio = None                             # ISpeechAudio for the card, not for the stream
             if told:
                 log.info('SAPI speaks to Windows again')  # the other side of `_to_the_game`'s line
         except Exception as exc:

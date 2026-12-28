@@ -1100,6 +1100,14 @@ they were.
   of its code is here (it is GPL), and the two are not alike inside - NVDA streams through an `ISpAudio`
   object of its own into its WASAPI player, where this renders to memory through SAPI's documented stream
   and plays it through the engine the game already has.
+
+  Played by Windows, a voice came out in the quality of Control Panel's voice, whichever was chosen (user report,
+  2026-12-28: SAPI 5 stuck at 16 kHz, after starting the game again too).  SAPI opens the card in the quality of the
+  voice it is first asked with, and the card is asked for as the thread starts, to be kept; Zira there is 16 kHz, so
+  Eloquence, 22 kHz, was 16 as well.  The card is handed over again whenever the voice changes or takes it back,
+  with `AllowAudioOutputFormatChangesOnNextSet` (`_open_the_card`).  Measured: Eloquence and Cerence 22050 Hz, iFlytek
+  and Zira 16000, going from one to the other and after modern output is turned on and off again.
+
 * PORT ADDITION: what a controller makes you feel (`platform/haptics.py`).  The original never vibrates.
   The proximity heartbeat (`ADPlayer`, player.py) pulses the heavy motor on each beat, scaled as the sound
   is (closeness squared * 0.7 + 0.3).  The rest is felt where it happens to a zombie, so a bullet, a melee
