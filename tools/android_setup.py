@@ -133,10 +133,10 @@ def check_tools(ready: list, left: list) -> tuple[str, str]:
         sdkmanager = ''
     gradle = compiler.find_gradle()
     if gradle:
-        say('  Gradle: found, at %s.' % gradle)
+        say('  Gradle %s: found, at %s.' % (compiler.GRADLE, gradle))
         ready.append('Gradle')
     else:
-        missing('Gradle 8.13', 4)
+        missing('Gradle ' + compiler.GRADLE, 4)
     return java, sdkmanager
 
 

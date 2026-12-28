@@ -47,6 +47,7 @@ README.
 from __future__ import annotations
 
 import argparse
+import functools
 import glob
 import importlib.util
 import os
@@ -623,6 +624,8 @@ def _app_setting(pattern: str, default: str) -> str:
 ANDROID_PYTHON = _app_setting(r"""^\s*def\s+appPython\s*=\s*['"](\d+\.\d+)['"]""", '3.13')
 ANDROID_PLATFORM = 'android-' + _app_setting(r'^\s*compileSdk\s*=?\s*(\d+)\s*$', '35')
 ANDROID_BUILD_TOOLS = _app_setting(r"""^\s*buildToolsVersion\s*=?\s*['"](\d+(?:\.\d+)*)['"]""", '35.0.0')
+#: the one Gradle the app is built with: another version beside it, there for another project, is left alone
+GRADLE = '8.13'
 #: the Android plugin runs on nothing older than Java 17, and Gradle 8.13 on nothing newer than 23
 JAVA_RANGE = (17, 23)
 #: where the README has the Android SDK and Gradle unzipped, and where tools/android_keys.py keeps the keys
@@ -643,16 +646,27 @@ def apk_name(version: str, signed: bool) -> str:
 
 
 def find_gradle() -> str:
-    """Gradle: unzipped into C:\\Android\\Gradle as the README says, or else into C:\\Gradle, where the README
-    once had it (the newest in either), or else on the PATH."""
-    places = [os.path.join(ANDROID_TOOLS, 'Gradle', 'gradle-*', 'bin', 'gradle.bat' if host.WINDOWS else 'gradle')]
-    if host.WINDOWS:
-        places.append(r'C:\Gradle\gradle-*\bin\gradle.bat')
+    """Gradle, the version GRADLE names and no other: unzipped into C:\\Android\\Gradle as the README says, or
+    else into C:\\Gradle, where the README once had it, or else on the PATH.  '' when it is in none of them."""
+    places = [os.path.join(ANDROID_TOOLS, 'Gradle')] + ([r'C:\Gradle'] if host.WINDOWS else [])
     for place in places:
-        unzipped = glob.glob(place)
-        if unzipped:
-            return max(unzipped, key=lambda p: [int(n) for n in re.findall(r'\d+', os.path.dirname(p))])
-    return shutil.which('gradle') or ''
+        unzipped = os.path.join(place, 'gradle-' + GRADLE, 'bin', 'gradle.bat' if host.WINDOWS else 'gradle')
+        if os.path.isfile(unzipped):
+            return unzipped
+    on_path = shutil.which('gradle') or ''
+    return on_path if on_path and gradle_version(on_path) == GRADLE else ''
+
+
+@functools.lru_cache(maxsize=None)
+def gradle_version(gradle: str) -> str:
+    """The version gradle --version gives, '8.13', or '' if it would not say.  Asked once: it starts a Java."""
+    try:
+        run = subprocess.run([gradle, '--version'], capture_output=True, text=True, stdin=subprocess.DEVNULL,
+                             timeout=60)
+    except (OSError, subprocess.SubprocessError):
+        return ''
+    found = re.search(r'^Gradle (\S+)', run.stdout, re.M)
+    return found.group(1) if found else ''
 
 
 def find_java() -> str:
@@ -813,8 +827,8 @@ def android_plan(release: bool, given: str = '') -> tuple[list, list, str, str]:
         if major and major < JAVA_RANGE[0]:
             found.append('Java %d is too old: the Android build needs %d to %d' % ((major,) + JAVA_RANGE))
         elif major > JAVA_RANGE[1]:
-            doubts.append('Java %d is newer than Gradle 8.13 runs on, so the build will most likely fail: '
-                          'set JAVA_HOME to a JDK %d to %d' % ((major,) + JAVA_RANGE))
+            doubts.append('Java %d is newer than Gradle %s runs on, so the build will most likely fail: '
+                          'set JAVA_HOME to a JDK %d to %d' % ((major, GRADLE) + JAVA_RANGE))
     sdk = user_setting('ANDROID_HOME')
     if not sdk:
         found.append('ANDROID_HOME is not set: it names the Android SDK, and %s sets it' % SETUP)
@@ -828,7 +842,8 @@ def android_plan(release: bool, given: str = '') -> tuple[list, list, str, str]:
                      % (ANDROID_PYTHON, 'py install ' + ANDROID_PYTHON if host.WINDOWS
                         else 'brew install python@' + ANDROID_PYTHON))
     if not find_gradle():
-        found.append('Gradle is not unzipped in %s, nor on the PATH' % ANDROID_TOOLS)
+        found.append('Gradle %s is not unzipped in %s, nor on the PATH'
+                     % (GRADLE, os.path.join(ANDROID_TOOLS, 'Gradle')))
     key, no_key = release_key(given)
     if release and not key:
         found.append("%s, and a release APK has to be signed with the project's own key (A release, under "

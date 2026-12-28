@@ -843,8 +843,9 @@ it makes, `cmdline-tools`, to `latest` — so that
 **4. Gradle 8.13.** From [gradle.org/releases](https://gradle.org/releases/),
 download **v8.13, binary-only**. Make the folder `C:\Android\Gradle` and unzip
 it there. The zip holds one folder, `gradle-8.13`, which keeps its name, so
-that `C:\Android\Gradle\gradle-8.13\bin\gradle.bat` exists. (Gradle unzipped
-into `C:\Gradle`, or on your Path, is found as well.)
+that `C:\Android\Gradle\gradle-8.13\bin\gradle.bat` exists. (Gradle 8.13
+unzipped into `C:\Gradle`, or on your Path, is found as well.) The build uses
+that version and no other, so another Gradle can be in the same folder.
 
 **5. The rest of the setup.** In a new command prompt, in the repository's
 folder:
@@ -1052,13 +1053,13 @@ missing, the build stops at installing it and says so.
 the setup tool check Java against. The limit is Gradle: 8.13 runs on nothing
 newer than Java 23. Java 24 needs Gradle 8.14 or later, and Java 25 Gradle
 9.1 or later, which may in turn need a newer Android Gradle plugin. Install
-the newer JDK, point `JAVA_HOME` at it, raise the 23, and unzip a Gradle that
-runs on it. To go back, point `JAVA_HOME` at Java 21 again.
+the newer JDK, point `JAVA_HOME` at it, raise the 23, and change to a Gradle
+that runs on it, as below. To go back, point `JAVA_HOME` at Java 21 again.
 
-**Gradle.** Whichever is unzipped in `C:\Android\Gradle`: the tools take the
-newest `gradle-` folder there. Unzip the newer one beside `gradle-8.13`; to go
-back, delete it. The limit is the Android Gradle plugin: each version names the
-oldest Gradle it runs on, 8.13 for plugin 8.13, and a much newer Gradle may
+**Gradle.** `GRADLE = '8.13'` in `compiler.py`, which the setup tool reads too.
+Unzip the newer one in `C:\Android\Gradle`, beside `gradle-8.13`, and put its
+number in that line. The limit is the Android Gradle plugin: each version names
+the oldest Gradle it runs on, 8.13 for plugin 8.13, and a much newer Gradle may
 need a newer plugin.
 
 **The Android platform and build tools.** `compileSdk 35` and
