@@ -1425,10 +1425,12 @@ they were.
   2026-12-28: the game stopped responding as Eloquence was changed for an iFlytek voice).  It was done on the
   game's thread, with a voice made for it and closed after it, while the voice that speaks was changed too, and the
   closing never ended.  Read from the frozen process: the closing waits for the thread that reads the voice's helper
-  program, which waits for its pipe to end, and a helper started later in the same process had inherited that pipe
-  and kept it open.  Eloquence, iFlytek and WorldVoice for SAPI 5 all do it: open one, open a second, close the first,
-  and it hangs until the second is closed.  Cerence does not, and giving an open voice another token waits for
-  nothing.  So no voice that has spoken is ever closed: the one here is given each voice in turn, and both this and
+  program, which waits for its pipe to end, and a helper started by another voice at the same moment had inherited that
+  pipe and kept it open.  Measured: two voices started together, the first closed, and it hangs until the second is
+  closed, nearly every time, with Eloquence, iFlytek, VoiceText, Natural Voices, NeoSpeech and ReadSpeaker for SAPI 5;
+  never with Cerence, Vocalizer, Samsung and Panthera, nor with a second voice started after the first has spoken.
+  Those voices are being mended themselves, but players may have the older ones.  Giving an open voice another token
+  waits for nothing.  So no voice that has spoken is ever closed: the one here is given each voice in turn, and both this and
   the speaking one hold a reference of their own (`AddRef`) for as long as the game runs.  Until the answer is there
   `boost_supported` says no, the row comes when it is (`follow_speech`), and a player who has the boost on is spoken
   to with it meanwhile.  Checked in the real Settings on a hidden desktop, voices at volume 0, some 120 steps in

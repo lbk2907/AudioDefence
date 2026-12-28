@@ -604,9 +604,9 @@ class _BoostThread(threading.Thread):
 
     It was done on the game's thread, with a voice made for it and closed after it, and the game froze for good as
     a voice was chosen in Settings (user report, 2026-12-28).  Some voices speak through a helper program and, when
-    closed, wait for its pipe to end; a helper started later, by the voice that speaks, had inherited that pipe
-    and held it open, so the wait never ended.  Eloquence, iFlytek and WorldVoice for SAPI 5 all do it.  Changing
-    the voice on one that stays open waits for nothing, so this one is changed and never closed."""
+    closed, wait for its pipe to end; a helper started at the same moment, by the voice that speaks, had inherited
+    that pipe and held it open, so the wait never ended.  Eloquence, iFlytek and others did it.  Changing the voice
+    on one that stays open waits for nothing, so this one is changed and never closed."""
 
     def __init__(self):
         super().__init__(daemon=True, name='sapi-boost')
