@@ -151,6 +151,7 @@ class ControlSchemePanel:
         self.sapi_shown = False                           # Speech: whether SAPI 5's rows are listed
         self.page = None                                  # Speech: the speech whose page is open (SPEECH_PAGES)
         self._engine_settled = 0                          # Android: the engine start the rows were made after
+        self._boost_row = None                            # the voice, its id and whether its rate boost row is there
         self.choosing = None                              # a row's choices, shown as a list of their own
         self.calibration = SpeechCalibration(self.announce)   # Speech: the Speech calibration row
         self._trigger_sample = None                       # the Trigger feel being tried on the pad
@@ -1269,6 +1270,10 @@ class ControlSchemePanel:
         if (self.category != 'speech' or self.page is None or self.capturing is not None
                 or self.choosing is not None or self.calibration.timing is not None):
             return
+        if self.sapi_shown and self._boost_row is not None:   # PORT ADDITION: found out since the rows were made
+            voice, voice_id, there = self._boost_row
+            if voice.boost_supported(voice_id) != there:
+                self.reload_data()
         now = time.monotonic()
         if now < self._speech_due:
             return
@@ -1342,7 +1347,9 @@ class ControlSchemePanel:
                + ("At 0 it speaks at the speed set in the phone's text-to-speech settings. " if system.ANDROID else '')
                + self.SAPI_STEP_HINT,
                action=self.step_sapi_rate, shift_action=self.step_sapi_rate_back)
-        if sapi.boost_supported(voice):
+        boost = sapi.boost_supported(voice)
+        self._boost_row = (sapi, voice, boost)            # not known yet, it comes when it is (follow_speech)
+        if boost:
             t.cell(VOICE_NAME + ' rate boost', 'ON' if config['boost'] else 'OFF',
                    hint='Press Enter to toggle: when on, this voice speaks faster again than its rate.',
                    action=self.toggle_sapi_boost, shift_action=self.toggle_sapi_boost)

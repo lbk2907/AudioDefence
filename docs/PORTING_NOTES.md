@@ -1412,6 +1412,20 @@ they were.
   the boost is in use, since a voice may take XML oddly; otherwise the text goes as plain text
   (SVSFIsNotXML), never parsed.  Each change is said in SAPI 5 at the new setting, whatever else is
   speaking.
+
+  The boost is found out on a thread of its own, with one voice kept for it (`_BoostThread`; user report,
+  2026-12-28: the game stopped responding as Eloquence was changed for an iFlytek voice).  It was done on the
+  game's thread, with a voice made for it and closed after it, while the voice that speaks was changed too, and the
+  closing never ended.  Read from the frozen process: the closing waits for the thread that reads the voice's helper
+  program, which waits for its pipe to end, and a helper started later in the same process had inherited that pipe
+  and kept it open.  Eloquence, iFlytek and WorldVoice for SAPI 5 all do it: open one, open a second, close the first,
+  and it hangs until the second is closed.  Cerence does not, and giving an open voice another token waits for
+  nothing.  So no voice that has spoken is ever closed: the one here is given each voice in turn, and both this and
+  the speaking one hold a reference of their own (`AddRef`) for as long as the game runs.  Until the answer is there
+  `boost_supported` says no, the row comes when it is (`follow_speech`), and a player who has the boost on is spoken
+  to with it meanwhile.  Checked in the real Settings on a hidden desktop, voices at volume 0, some 120 steps in
+  each of three runs (modern output on, off and changed about): two of the three froze before, none after, and
+  choosing a voice holds the game 10 ms at most where it held it up to 600.
 * DIVERGENCE: a dead player can no longer fire, melee, reload or switch weapons.  `showDeathOverlay` brings
   the death overlay to the front of the gameplay view and gives it `userInteractionEnabled` (0x10005b9e4 and
   0x10005ba20; the challenge controller's own at 0x1000db814), so on a phone it swallows every touch and the
@@ -3797,9 +3811,8 @@ they were.
   ms measured here, and two seconds on the day's first start with the disk cold (from the player's own log), and
   a key pressed meanwhile waited for it.  COM objects belong to the thread that makes them, so the voice the
   game keeps is still made there; what takes the time needs nothing of it.  `_load_second` loads the library
-  and measures the rate boost on a thread of its own, with a voice of its own (`_Sapi.measure_boost`, the result
-  kept for every `_Sapi`, being the voice's own fact), and then asks the game's thread to make the voice, which
-  is about 25 ms.  comtypes sets COM up only on the thread that first imports it, so `_Sapi.__init__` now does
+  on a thread of its own and then asks the game's thread to make the voice, which is about 25 ms; the rate boost,
+  measured there too at first, has had its own thread since 2026-12-28 (`_BoostThread`).  comtypes sets COM up only on the thread that first imports it, so `_Sapi.__init__` now does
   so itself.  The menu music is decoded while the logo shows too (`App.get_ready`): its playlist is
   activated only as the main menu opens, which queued the decoding and had the sting's `play` take it straight
   back onto the game's thread, 70 to 190 ms before "Main Menu" was said.  Checked through a real start-up: the

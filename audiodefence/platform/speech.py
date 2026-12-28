@@ -340,6 +340,7 @@ class _SapiThread(threading.Thread):
             import comtypes.client
             self.voice = comtypes.client.CreateObject('SAPI.SpVoice')
             self.client = comtypes.client
+            self.voice.AddRef()                           # never closed, which can wait for ever (_BoostThread)
             self.card = self.voice.AudioOutputStream      # Windows' own output, to give back to it later
         except Exception as exc:
             log.info('SAPI not available on its own thread: %s', exc)
@@ -584,6 +585,38 @@ class _SapiThread(threading.Thread):
             log.info('SAPI could not be given its own output back: %s', exc)
 
 
+class _BoostThread(threading.Thread):
+    """PORT ADDITION: finds out which voices take the rate boost, on a thread of its own and with one voice of its
+    own, which is never closed.
+
+    It was done on the game's thread, with a voice made for it and closed after it, and the game froze for good as
+    a voice was chosen in Settings (user report, 2026-12-28).  Some voices speak through a helper program and, when
+    closed, wait for its pipe to end; a helper started later, by the voice that speaks, had inherited that pipe
+    and held it open, so the wait never ended.  Eloquence, iFlytek and WorldVoice for SAPI 5 all do it.  Changing
+    the voice on one that stays open waits for nothing, so this one is changed and never closed."""
+
+    def __init__(self):
+        super().__init__(daemon=True, name='sapi-boost')
+        self.queue: 'queue.Queue' = queue.Queue()
+
+    def run(self) -> None:
+        voice = None
+        while True:
+            voice_id = self.queue.get()
+            try:
+                if voice is None:
+                    import comtypes
+                    comtypes.CoInitializeEx(comtypes.COINIT_MULTITHREADED)
+                    import comtypes.client
+                    voice = comtypes.client.CreateObject('SAPI.SpVoice')
+                    voice.AddRef()                        # not closed as the game goes, either
+                found = _Sapi.measure_boost(voice, voice_id)
+            except Exception as exc:
+                log.info('SAPI rate boost not measured: %s', exc)
+                found = False
+            _Sapi._boost[voice_id or ''] = found
+
+
 class _Sapi:
     """SAPI 5, with the player's voice, rate, rate boost, pitch and volume.
 
@@ -599,8 +632,9 @@ class _Sapi:
     SVSF_IS_NOT_XML = 16
     SAS_STOP, SAS_RUN = 1, 3                              # SpeechAudioState: stopping the output stream
     #: whether each voice takes the rate boost (boost_supported), kept for the session: it is the voice's own
-    #: fact, whichever speech is using it, and `measure_boost` may have found it out on another thread
+    #: fact, whichever speech is using it.  None while _BoostThread is finding out
     _boost: dict = {}
+    _boost_thread = None
 
     def __init__(self, player=None):
         #: PORT ADDITION: the device the game plays this voice through (speech_audio.py) - the shared one for the
@@ -661,7 +695,7 @@ class _Sapi:
                        'volume': volume}
         if self.voice is None:
             return
-        if self.config['boost']:                          # measured now rather than at the first line
+        if self.config['boost']:                          # asked for now rather than at the first line
             self.boost_supported(self.config['voice'])
         if self.thread is not None:                       # and the voice that does the speaking
             self.thread.configure(self.config['voice'], self.rate(), self.volume())
@@ -676,47 +710,40 @@ class _Sapi:
 
     def boost_supported(self, voice_id=None) -> bool:
         """Whether this voice (None: Control Panel's) speaks faster with the boost than at rate 10 alone,
-        measured once a session by speaking a line into memory both ways."""
+        measured once a session by speaking a line into memory both ways.  Never waited for: False until it is
+        known, a moment after it is first asked (_BoostThread)."""
         key = voice_id or ''
-        if key not in self._boost:
-            self._boost[key] = self._measure_boost(voice_id)
-        return self._boost[key]
-
-    def _measure_boost(self, voice_id) -> bool:
-        if self.voice is None:
-            return False
-        return self.measure_boost(voice_id)
+        if key not in self._boost and self.voice is not None:
+            self._boost[key] = None                       # asked for once
+            if _Sapi._boost_thread is None:
+                _Sapi._boost_thread = _BoostThread()
+                _Sapi._boost_thread.start()
+            _Sapi._boost_thread.queue.put(voice_id)
+        return bool(self._boost.get(key))
 
     @classmethod
-    def measure_boost(cls, voice_id) -> bool:
-        """Speak a line into memory both ways, on whichever thread asks: every COM object here is made here,
-        so it needs nothing of the thread the voices live on, only COM set up on this one."""
-        try:
-            import comtypes.client as client
-            voice = client.CreateObject('SAPI.SpVoice')   # first: on a new install this makes SpeechLib
-            from comtypes.gen import SpeechLib
-            token = cls.token_on(voice, voice_id) if voice_id else None
-            if token is not None:
-                voice.Voice = token
-            voice.Rate = 10
-            line = 'Reload your weapon and get ready.'
+    def measure_boost(cls, voice, voice_id) -> bool:
+        """Speak a line into memory both ways, with the voice kept for it, on the thread that made that voice."""
+        import comtypes.client as client
+        from comtypes.gen import SpeechLib
+        token = cls.token_on(voice, voice_id) if voice_id else None
+        voice.Voice = token if token is not None else client.CreateObject('SAPI.SpVoice').Voice
+        voice.Rate = 10
+        line = 'Reload your weapon and get ready.'
 
-            def length(text, flags) -> int:
-                stream = client.CreateObject('SAPI.SpMemoryStream')
-                audio_format = client.CreateObject('SAPI.SpAudioFormat')
-                audio_format.Type = SpeechLib.SAFT22kHz16BitMono
-                stream.Format = audio_format
-                voice.AudioOutputStream = stream
-                voice.Speak(text, flags)
-                return len(bytes(stream.GetData()))
-            plain = length(line, cls.SVSF_IS_NOT_XML)
-            boosted = length('<rate speed="10">%s</rate>' % line, cls.SVSF_IS_XML)
-            log.info('SAPI rate boost for %s: %s', voice_id or 'the Control Panel voice',
-                     'yes' if plain and boosted < 0.9 * plain else 'no')
-            return bool(plain) and boosted < 0.9 * plain
-        except Exception as exc:
-            log.info('SAPI rate boost not measured: %s', exc)
-            return False
+        def length(text, flags) -> int:
+            stream = client.CreateObject('SAPI.SpMemoryStream')
+            audio_format = client.CreateObject('SAPI.SpAudioFormat')
+            audio_format.Type = SpeechLib.SAFT22kHz16BitMono
+            stream.Format = audio_format
+            voice.AudioOutputStream = stream
+            voice.Speak(text, flags)
+            return len(_SapiThread._bytes_of(stream))
+        plain = length(line, cls.SVSF_IS_NOT_XML)
+        boosted = length('<rate speed="10">%s</rate>' % line, cls.SVSF_IS_XML)
+        log.info('SAPI rate boost for %s: %s', voice_id or 'the Control Panel voice',
+                 'yes' if plain and boosted < 0.9 * plain else 'no')
+        return bool(plain) and boosted < 0.9 * plain
 
     def worker(self) -> '_SapiThread':
         """PORT ADDITION: the thread the voice speaks on, started the first time it is wanted."""
@@ -738,7 +765,9 @@ class _Sapi:
             return False
         flags = self.SVSF_ASYNC | (self.SVSF_PURGE if interrupt else 0)
         pitch = self.config['pitch']
-        boost = self.config['boost'] and self.boost_supported(self.config['voice'])
+        # with the boost until the voice is known not to take it: the player has it on, and it may
+        boost = self.config['boost'] and (self.boost_supported(self.config['voice'])
+                                          or self._boost.get(self.config['voice'] or '') is None)
         if pitch or boost:
             template = '%s'
             if boost:
@@ -910,8 +939,8 @@ class Speech:
         the game for a third of a second, and for two on the day's first start, with the disk cold, and a key
         pressed meanwhile waited for it - a lag once, on opening the game.  COM objects belong to the thread
         that makes them, so the voice the game keeps is still made here; what takes the time, loading the
-        library and measuring the rate boost, needs nothing of it (`_load_second`).  What is left here is
-        about 25 ms."""
+        library, needs nothing of it (`_load_second`), and the rate boost has a thread of its own
+        (`_BoostThread`).  What is left here is about 25 ms."""
         if self.second_choice != 'sapi' or self._second_sapi is not None:
             return
         if host.MAC:                                      # its system voice takes no COM: made as it was
@@ -920,15 +949,14 @@ class Speech:
         threading.Thread(target=self._load_second, name='second-speech-load', daemon=True).start()
 
     def _load_second(self) -> None:
-        """On its own thread: the library loaded and the voice's rate boost measured, into `_Sapi._boost`, where
-        the voice about to be made and the page that asks first both find it; then back to the game's thread
-        to make the voice.  Should the game ask for the voice sooner, it is made there as ever, waiting only
-        for the import in progress."""
+        """On its own thread: the library loaded, with a voice that never speaks; then back to the game's thread to
+        make the voice.  Should the game ask for the voice sooner, it is made there as ever, waiting only for the
+        import in progress."""
         try:
             import comtypes
             comtypes.CoInitialize()                       # in case another thread imported it first
-            voice = self.second_config.get('voice')
-            _Sapi._boost[voice or ''] = _Sapi.measure_boost(voice)
+            import comtypes.client
+            comtypes.client.CreateObject('SAPI.SpVoice')
         except Exception:
             log.exception('the second speech could not be loaded')
         from .runloop import RunLoop
