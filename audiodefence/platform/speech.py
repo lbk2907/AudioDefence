@@ -368,9 +368,9 @@ class _SapiThread(threading.Thread):
     def _configure(self, voice_id, rate: int, volume: int) -> None:
         token = self.sapi.token_on(self.voice, voice_id) if voice_id else None
         if token is None:
-            # Control Panel's voice, as a new SpVoice starts on (`_Sapi.configure` does the same).  Choosing it
-            # after another voice used to leave this one on that other voice: nothing put it back (user
-            # report, 2026-10-03), so the speech kept the last voice picked while the row said Control Panel.
+            # Control Panel's voice, as a new SpVoice starts on.  Choosing it after another voice used to leave this
+            # one on that other voice: nothing put it back (user report, 2026-10-03), so the speech kept the last
+            # voice picked while the row said Control Panel.
             token = self.client.CreateObject('SAPI.SpVoice').Voice
         if token.Id != self.voice.Voice.Id:
             self.voice.Voice = token
@@ -607,8 +607,9 @@ class _Sapi:
         #: first speech, and one of its own for the second (Speech.second_sapi), so the two voices' lines are
         #: never mixed into one queue or cut off by each other's stops
         self._player = player
+        #: what the game's thread asks which voices there are and what Control Panel is set to.  It never speaks
+        #: (_SapiThread's does), so the player's settings are not put on it (`configure`)
         self.voice = None
-        self.client = None
         self.panel_rate, self.panel_volume = 0, 100
         self.config = dict(SAPI_DEFAULTS)
         self._voices = None
@@ -618,7 +619,6 @@ class _Sapi:
             import comtypes
             comtypes.CoInitialize()                       # importing it sets COM up only on the thread that
             import comtypes.client                        # does so first, which may be Speech._load_second
-            self.client = comtypes.client
             self.voice = comtypes.client.CreateObject('SAPI.SpVoice')
             self.panel_rate, self.panel_volume = int(self.voice.Rate), int(self.voice.Volume)
         except Exception:
@@ -643,9 +643,6 @@ class _Sapi:
                     self._voices.append((str(token.Id), str(token.GetDescription())))
         return self._voices
 
-    def _token(self, voice_id):
-        return self.token_on(self.voice, voice_id)
-
     @staticmethod
     def token_on(voice, voice_id):
         """The token for this voice id, asked of a given SpVoice: COM objects belong to one thread, so the
@@ -657,20 +654,13 @@ class _Sapi:
         return None
 
     def configure(self, voice=None, rate=None, boost=False, pitch=0, volume=None) -> None:
+        """The player's settings, handed to the voice that speaks.  They used to be put on this thread's voice as
+        well, which has not spoken since the speaking moved to a thread of its own: 50 ms of the game's time,
+        keys waiting, as the second speech was made and at every change in Settings (2026-12-28)."""
         self.config = {'voice': voice, 'rate': rate, 'boost': bool(boost), 'pitch': int(pitch or 0),
                        'volume': volume}
         if self.voice is None:
             return
-        try:
-            token = self._token(voice) if voice else None
-            if token is None:                             # Control Panel's, as a new SpVoice starts on
-                token = self.client.CreateObject('SAPI.SpVoice').Voice
-            if token.Id != self.voice.Voice.Id:
-                self.voice.Voice = token
-            self.voice.Rate = self.rate()
-            self.voice.Volume = self.volume()
-        except Exception as exc:
-            log.info('SAPI settings not applied: %s', exc)
         if self.config['boost']:                          # measured now rather than at the first line
             self.boost_supported(self.config['voice'])
         if self.thread is not None:                       # and the voice that does the speaking
