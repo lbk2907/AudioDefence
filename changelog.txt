@@ -1,9 +1,8 @@
 unrelease:
-Opening the game no longer holds up your first keys while a SAPI 5 second speech gets ready, and the main menu is read out sooner.
+The first keys you press after opening the game answer at once, and the main menu is read out sooner.
 The Lightning Rod arena in Extra is easier: smaller groups with more room between them, and one Colossus fewer in its second wave.
 Weapons and power-ups can be upgraded past level 4 in the armory, for coins and diamonds. The higher levels count in Endless.
 The Machine Gun's first two upgrades now cost 7,500 and 15,000 coins, as they were meant to, not 7 and 15.
-Skipping the intro and opening the Play menu answer at once, even right after the game starts.
 Starting a challenge no longer freezes the game for a moment while its sounds load.
 
 26.10.05-1:
