@@ -1364,8 +1364,8 @@ they were.
 * PORT ADDITION: Settings -> Speech -> Speech output (`speechOutput` in settings.json,
   `Speech.choice`, `platform/speech.py OUTPUTS`): Automatic by default - NVDA, else another screen reader,
   both through Prism, else SAPI 5 (`Speech.speak_automatic`) - or one of
-  NVDA, JAWS, ZDSR, Narrator, ZoomText, System Access, Window-Eyes, PC-Talker, Boy PC Reader, Sense Reader
-  and SAPI 5 only (the Prism ones through `_Readers.current(only)`), with nothing spoken while that one
+  NVDA, JAWS, ZDSR, Narrator, ZoomText, System Access, Window-Eyes, PC-Talker, Boy PC Reader, Sense Reader,
+  SAPI 5 and Windows OneCore (an entry of its own, below) only (the Prism ones through `_Readers.current(only)`), with nothing spoken while that one
   cannot speak.  Automatic tries the Prism ones in that same order, not Prism's own (which puts PC-Talker,
   ZDSR and Boy PC Reader before JAWS, and Narrator last).  Enter opens them as a list of their own
   (`ControlSchemePanel.open_choices`, user request): the panel shows the choices instead of the category's
@@ -1436,6 +1436,28 @@ they were.
   to with it meanwhile.  Checked in the real Settings on a hidden desktop, voices at volume 0, some 120 steps in
   each of three runs (modern output on, off and changed about): two of the three froze before, none after, and
   choosing a voice holds the game 10 ms at most where it held it up to 600.
+* PORT ADDITION: Windows' OneCore voices are a Speech output of their own, for either speech (user request,
+  2026-12-29; `OUTPUTS`' `onecore`, `_OneCore`).  Windows keeps them apart from SAPI 5's, under
+  `Speech_OneCore\Voices`, and SAPI does not list them, but it speaks with one all the same once it is handed its
+  token.  So `_OneCore` is `_Sapi` with another list: the voice's thread, Use modern output, the pitch and the rate
+  boost are the same code.  Prism has OneCore too, and is not used for it: the game could not play what it says
+  itself, nor give each speech a voice of its own.
+  - The voice starts at the one chosen in Windows' Settings (the category's default), or the first there is, at
+    rate 0 and volume 100, since the rate and volume a new SpVoice has are Control Panel's, for SAPI 5.
+  - Only tokens with `Vendor=Microsoft` are listed.  Another maker's voice can register itself there; the one
+    tried is left out by Windows' own list (`SpeechSynthesizer.AllVoices`), and SAPI refuses every line for it.
+    With the filter the game lists what Windows lists.
+  - Each speech keeps OneCore's settings beside SAPI 5's (`oneCoreVoice`, `secondOneCoreVoice` and the rest).
+    Automatic does not come to OneCore: with no screen reader it is SAPI 5, as it was.
+  - A speech that goes from one of its two voices to the other cuts what the first was saying
+    (`Speech._speak_with`), and the second speech's two share one device.
+  - On a Windows with no such voices, choosing it says that this computer has no voice for it.
+
+  Checked in the real Settings with the voices going to a card that plays nothing, a stand-in NVDA and a scratch
+  profile: four voices and the default listed, each row changed, saved and heard in the voice, SAPI 5 found as it was
+  left and back again, both speeches on OneCore at once with voices of their own, a saved voice that has gone, no
+  voices at all, Use modern output off, Reset all settings; and the game started, played with keys and closed with
+  both speeches on it, three times.
 * DIVERGENCE: a dead player can no longer fire, melee, reload or switch weapons.  `showDeathOverlay` brings
   the death overlay to the front of the gameplay view and gives it `userInteractionEnabled` (0x10005b9e4 and
   0x10005ba20; the challenge controller's own at 0x1000db814), so on a phone it swallows every touch and the

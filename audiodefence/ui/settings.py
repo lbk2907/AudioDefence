@@ -31,7 +31,7 @@ from ..game.parameters import GameParameters
 from ..platform import host as system
 from ..platform.haptics import Haptics
 from ..platform.keymap import ACTIONS, BY_MODE, KeyMap, key_text, mode_text
-from ..platform.speech import VOICE_NAME
+from ..platform.speech import OUTPUTS
 from ..s3d.engine import S3DEngine
 from .accessibility import (CELL, Button, View, cross_axis_key, cross_axis_text, menu_tick,
                             play_button_click, JUMP_MODS)
@@ -45,6 +45,8 @@ log = logging.getLogger('ui.settings')
 #: where the voice starts, before one is chosen: what Settings -> Speech's voice row says it defaults to
 VOICE_DEFAULT_HINT = ('the one set in Spoken Content, in System Settings' if system.MAC else
                       'the one set in Control Panel')
+#: PORT ADDITION (user request, 2026-12-29): the same for the OneCore voices
+ONECORE_DEFAULT_HINT = "the one set in Windows' Settings, under Speech"
 
 
 def _headphones_playlist():
@@ -452,7 +454,6 @@ class ControlSchemePanel:
         """One speech's settings: its Speech output, its voice's rows while SAPI 5 (the Mac's system voice, the
         phone's text-to-speech) is what it speaks with, then - for the second - whether it follows the first's
         calibration, its Speech calibration (the second's only while it does not follow), and Test speech last."""
-        from ..platform.speech import OUTPUTS
         output = params.second_speech_output() if second else params.speech_output()
         # the hints are written out where the rows are made, so the translators' list finds them
         t.cell('Speech output', dict(OUTPUTS)[output],
@@ -917,6 +918,9 @@ class ControlSchemePanel:
             params.set_shake_sensitivity(params.DEFAULT_SHAKE_SENSITIVITY)
             params.set_speech_engine(None)
             params.set_phone_vibration_level(params.DEFAULT_PHONE_VIBRATION)
+        if 'onecore' in dict(OUTPUTS):                    # Windows: the OneCore voices, both speeches'
+            params.set_onecore(voice=None, rate=None, boost=False, pitch=0, volume=None)
+            params.set_second_onecore(voice=None, rate=None, boost=False, pitch=0, volume=None)
         params.set_check_updates(params.DEFAULT_CHECK_UPDATES)
         params.set_menu_music_volume(params.DEFAULT_MENU_MUSIC_VOLUME)
         params.set_vibration_level(params.DEFAULT_VIBRATION)
@@ -1188,7 +1192,6 @@ class ControlSchemePanel:
         """PORT ADDITION: the outputs as a list (user request).  Twelve of them, and each one said as you
         passed it while stepping - the list says them once and takes the one you land on.  The second speech's
         page lists them for the second (user request, 2026-10-03)."""
-        from ..platform.speech import OUTPUTS
         params = GameParameters.shared()
         if self.second_page():
             self.open_choices('Speech output', list(OUTPUTS), params.second_speech_output(),
@@ -1199,7 +1202,7 @@ class ControlSchemePanel:
     def take_second_output(self, choice: str) -> None:
         """PORT ADDITION (user request, 2026-10-03): the second speech's output, said through it so its voice is
         heard - or, when it cannot speak, by the first speech, saying the second will be silent."""
-        from ..platform.speech import OUTPUTS, Speech
+        from ..platform.speech import Speech
         GameParameters.shared().set_second_speech_output(choice)
         speech = Speech.shared()
         if speech.can_speak(choice):
@@ -1211,11 +1214,18 @@ class ControlSchemePanel:
         """A speech's Speech output cannot speak just now: said through a speech that can - the first speech for
         the second's, and the automatic choice for the first's, since it could not be heard otherwise and the
         player would be left in silence without knowing why."""
-        from ..platform.speech import OUTPUTS, PRISM_NAMES, Speech
+        from ..platform.speech import PRISM_NAMES, Speech
         name = dict(OUTPUTS)[choice]
         speech = Speech.shared()
         no_prism = choice in PRISM_NAMES and speech.readers.ctx is None
-        if second and no_prism:
+        no_voice = choice == 'onecore'                    # it is always there, on a Windows with such voices
+        if second and no_voice:
+            self.announce('Speech output: %s. This computer has no voice for it, so the second speech will be '
+                          'silent.' % name)
+        elif no_voice:
+            speech.speak_automatic(localization.translate('Speech output: %s. This computer has no voice for it, '
+                                                          'so the game will be silent.' % name))
+        elif second and no_prism:
             self.announce('Speech output: %s. It needs Prism, which is not installed, so the second speech will be '
                           'silent.' % name)
         elif second:
@@ -1233,7 +1243,7 @@ class ControlSchemePanel:
         """The chosen Speech output.  Said through the new one - or, when that one cannot speak, through
         the automatic choice, since it could not be heard otherwise and the player would be left in
         silence without knowing why."""
-        from ..platform.speech import OUTPUTS, Speech
+        from ..platform.speech import Speech
         params = GameParameters.shared()
         changed = choice != params.speech_output()
         params.set_speech_output(choice)
@@ -1258,11 +1268,12 @@ class ControlSchemePanel:
     @staticmethod
     def sapi_speaking(second: bool = False) -> bool:
         """Whether SAPI 5 is what the first speech speaks with - or the second's, for `second`: chosen, or
-        Automatic with no screen reader running."""
+        Automatic with no screen reader running.  Or OneCore, chosen: its rows are the same."""
         from ..platform.speech import Speech
         params = GameParameters.shared()
         choice = params.second_speech_output() if second else params.speech_output()
-        return choice == 'sapi' or (choice == 'auto' and Speech.shared().automatic_output() == 'sapi')
+        return choice in ('sapi', 'onecore') or (choice == 'auto'
+                                                 and Speech.shared().automatic_output() == 'sapi')
 
     def follow_speech(self) -> None:
         """On a speech's page, SAPI 5's rows come and go as it starts or stops being what speaks - a screen
@@ -1293,17 +1304,38 @@ class ControlSchemePanel:
         return self.page == 'second'
 
     def voice(self):
-        """The voice of the speech whose page is open: SAPI 5's, the Mac's system voice or the phone's."""
+        """The voice of the speech whose page is open: SAPI 5's, OneCore's, the Mac's system voice or the
+        phone's."""
         from ..platform.speech import Speech
+        if self.onecore():
+            return Speech.shared().second_onecore if self.second_page() else Speech.shared().onecore
         return Speech.shared().second_sapi if self.second_page() else Speech.shared().sapi
+
+    def onecore(self) -> bool:
+        """PORT ADDITION (user request, 2026-12-29): whether the rows are Windows OneCore's: it is the Speech output
+        of the speech whose page is open."""
+        params = GameParameters.shared()
+        return (params.second_speech_output() if self.second_page() else params.speech_output()) == 'onecore'
+
+    def voice_name(self) -> str:
+        """What the rows call the voice: SAPI 5, Windows OneCore, System voice or Android speech."""
+        return dict(OUTPUTS)['onecore' if self.onecore() else 'sapi']
+
+    def default_voice(self) -> str:
+        """What the voice row says with no voice chosen."""
+        return 'Windows default' if self.onecore() else self.CONTROL_PANEL_VOICE
 
     def voice_config(self) -> dict:
         params = GameParameters.shared()
+        if self.onecore():
+            return params.second_onecore_config() if self.second_page() else params.onecore_config()
         return params.second_sapi_config() if self.second_page() else params.sapi_config()
 
     def set_voice(self, **changes) -> None:
         params = GameParameters.shared()
-        if self.second_page():
+        if self.onecore():
+            (params.set_second_onecore if self.second_page() else params.set_onecore)(**changes)
+        elif self.second_page():
             params.set_second_sapi(**changes)
         else:
             params.set_sapi(**changes)
@@ -1315,12 +1347,13 @@ class ControlSchemePanel:
         """SAPI 5's voice, rate, rate boost (for a voice that has one), pitch and volume - the system voice's,
         on the Mac.  Each change is said in that voice itself, at the new setting, so it can be heard
         whatever else is speaking.  On the phone the engine takes the voice's place.  `second`: the second
-        speech's voice, which has the same rows but Use modern output, one row for both."""
-        from ..platform.speech import Speech
-        sapi = Speech.shared().second_sapi if second else Speech.shared().sapi
+        speech's voice, which has the same rows but Use modern output, one row for both.  Windows OneCore's are the
+        same again, under its own name."""
+        sapi = self.voice()
+        name = self.voice_name()
         if sapi.voice is None:                            # no SAPI here (comtypes missing)
             return
-        config = params.second_sapi_config() if second else params.sapi_config()
+        config = self.voice_config()
         if system.ANDROID:
             # PORT ADDITION (user request): the engine, by its name, and no voice row - each engine speaks with
             # the voice set in its own settings on the phone (2026-10-02)
@@ -1338,31 +1371,31 @@ class ControlSchemePanel:
             voice = None
         else:
             names = dict(sapi.voices())
-            t.cell(VOICE_NAME + ' voice', names.get(config['voice'], self.CONTROL_PANEL_VOICE),
+            t.cell(name + ' voice', names.get(config['voice'], self.default_voice()),
                    hint='The voice %s speaks with: %s, or any installed voice. '
-                        % (VOICE_NAME, VOICE_DEFAULT_HINT) + 'Press Enter for the list.',
+                        % (name, ONECORE_DEFAULT_HINT if self.onecore() else VOICE_DEFAULT_HINT)
+                        + 'Press Enter for the list.',
                    action=self.choose_sapi_voice, shift_action=self.choose_sapi_voice)
             voice = config['voice'] if config['voice'] in names else None
-        t.cell(VOICE_NAME + ' rate', str(sapi.rate()), hint='How fast %s speaks, from -10 to 10. ' % VOICE_NAME
+        t.cell(name + ' rate', str(sapi.rate()), hint='How fast %s speaks, from -10 to 10. ' % name
                + ("At 0 it speaks at the speed set in the phone's text-to-speech settings. " if system.ANDROID else '')
                + self.SAPI_STEP_HINT,
                action=self.step_sapi_rate, shift_action=self.step_sapi_rate_back)
         boost = sapi.boost_supported(voice)
         self._boost_row = (sapi, voice, boost)            # not known yet, it comes when it is (follow_speech)
         if boost:
-            t.cell(VOICE_NAME + ' rate boost', 'ON' if config['boost'] else 'OFF',
+            t.cell(name + ' rate boost', 'ON' if config['boost'] else 'OFF',
                    hint='Press Enter to toggle: when on, this voice speaks faster again than its rate.',
                    action=self.toggle_sapi_boost, shift_action=self.toggle_sapi_boost)
-        t.cell(VOICE_NAME + ' pitch', str(config['pitch']), hint='How high %s speaks, from -10 to 10. ' % VOICE_NAME
-                                                          + self.SAPI_STEP_HINT,
+        t.cell(name + ' pitch', str(config['pitch']), hint='How high %s speaks, from -10 to 10. ' % name
+                                                           + self.SAPI_STEP_HINT,
                action=self.step_sapi_pitch, shift_action=self.step_sapi_pitch_back)
-        t.cell(VOICE_NAME + ' volume', '%d%%' % sapi.volume(), hint='How loud %s speaks. ' % VOICE_NAME + self.SAPI_STEP_HINT,
+        t.cell(name + ' volume', '%d%%' % sapi.volume(), hint='How loud %s speaks. ' % name + self.SAPI_STEP_HINT,
                action=self.step_sapi_volume, shift_action=self.step_sapi_volume_back)
         if not system.ANDROID and not second:             # the phone's voice is always played by the phone
             t.cell('Use modern output', 'ON' if params.modern_audio() else 'OFF',
                    hint='Press Enter to toggle: when on, the game plays %s itself, and a line stops the moment '
-                        'you interrupt it. Turn it off to let Windows play it, which is slower to stop.'
-                        % VOICE_NAME,
+                        'you interrupt it. Turn it off to let Windows play it, which is slower to stop.' % name,
                    action=self.toggle_modern_audio, shift_action=self.toggle_modern_audio)
 
     # --- hints (PORT ADDITION, user request) ------------------------------------------------------
@@ -1441,13 +1474,13 @@ class ControlSchemePanel:
         has - two hundred and fifty on the one this was written for - and stepping said every one of them
         on the way past."""
         voices = self.voice().voices()
-        self.open_choices('%s voice' % VOICE_NAME, [(None, self.CONTROL_PANEL_VOICE)] + list(voices),
+        self.open_choices('%s voice' % self.voice_name(), [(None, self.default_voice())] + list(voices),
                           self.voice_config()['voice'], self.take_sapi_voice)
 
     def take_sapi_voice(self, voice_id) -> None:
         self.set_voice(voice=voice_id)
         names = dict(self.voice().voices())
-        self._sapi_say('%s voice: %s' % (VOICE_NAME, names.get(voice_id, self.CONTROL_PANEL_VOICE)))
+        self._sapi_say('%s voice: %s' % (self.voice_name(), names.get(voice_id, self.default_voice())))
 
     def choose_speech_engine(self) -> None:
         """PORT ADDITION (Android, user request): the phone's text-to-speech engines as a list, the one set in
@@ -1476,7 +1509,7 @@ class ControlSchemePanel:
     def step_sapi_rate(self, step: int = 1) -> None:
         self.set_voice(rate=max(-10, min(10, self.voice().rate() + step)))   # the ends hold
         self.reload_data()
-        self._sapi_say('%s rate %d' % (VOICE_NAME, self.voice().rate()))
+        self._sapi_say('%s rate %d' % (self.voice_name(), self.voice().rate()))
 
     def step_sapi_rate_back(self) -> None:
         self.step_sapi_rate(-1)
@@ -1484,12 +1517,12 @@ class ControlSchemePanel:
     def toggle_sapi_boost(self) -> None:
         self.set_voice(boost=not self.voice_config()['boost'])
         self.reload_data()
-        self._sapi_say('%s rate boost %s' % (VOICE_NAME, 'ON' if self.voice_config()['boost'] else 'OFF'))
+        self._sapi_say('%s rate boost %s' % (self.voice_name(), 'ON' if self.voice_config()['boost'] else 'OFF'))
 
     def step_sapi_pitch(self, step: int = 1) -> None:
         self.set_voice(pitch=max(-10, min(10, self.voice_config()['pitch'] + step)))
         self.reload_data()
-        self._sapi_say('%s pitch %d' % (VOICE_NAME, self.voice_config()['pitch']))
+        self._sapi_say('%s pitch %d' % (self.voice_name(), self.voice_config()['pitch']))
 
     def step_sapi_pitch_back(self) -> None:
         self.step_sapi_pitch(-1)
@@ -1497,7 +1530,7 @@ class ControlSchemePanel:
     def step_sapi_volume(self, step: int = 1) -> None:
         self.set_voice(volume=max(0, min(100, self.voice().volume() + 10 * step)))
         self.reload_data()
-        self._sapi_say('%s volume %d%%' % (VOICE_NAME, self.voice().volume()))
+        self._sapi_say('%s volume %d%%' % (self.voice_name(), self.voice().volume()))
 
     def step_sapi_volume_back(self) -> None:
         self.step_sapi_volume(-1)

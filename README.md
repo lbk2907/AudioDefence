@@ -31,13 +31,13 @@ exactly as an NVDA player does.
 That choice is automatic. **Speech output**, the first row of **First speech
 settings** in the Speech tab of Settings, picks one
 instead — NVDA, JAWS, ZDSR, Narrator, ZoomText, System Access, Window-Eyes,
-PC-Talker, Boy PC Reader, Sense Reader or SAPI 5 — with Enter for the next and
-Shift+Enter for the previous, and Automatic, the default, at the start of the
-list. The one you pick is the only one used: while it is not running the game
-is silent, even with another screen reader running. The row itself always tells
-you what you picked, through the automatic choice when the one you picked
-cannot speak ("JAWS is not running, so the game will be silent until it is"),
-so you can step on to another without being left in silence.
+PC-Talker, Boy PC Reader, Sense Reader, SAPI 5 or Windows OneCore — from a list
+that Enter opens, with Automatic, the default, at the start of it. The one you
+pick is the only one used: while it is not running the game is silent, even with
+another screen reader running. The row itself always tells you what you picked,
+through the automatic choice when the one you picked cannot speak ("JAWS is not
+running, so the game will be silent until it is"), so you can go on to another
+without being left in silence.
 
 While SAPI 5 is what speaks — chosen, or Automatic with no screen reader
 running — more rows follow it on the same page, for SAPI 5 itself. They
@@ -54,6 +54,15 @@ come and go by themselves as a screen reader starts or closes:
 Enter and Shift+Enter change each one, and each change is said in SAPI 5 at the
 new setting, even while NVDA speaks the rest, so you hear what you chose. Reset
 all settings puts all five back to Control Panel's.
+
+**Windows OneCore** is the other family of voices Windows has: the ones it comes
+with, such as Microsoft Mark on an English Windows, and the ones you add in
+Windows' own Settings, under Time & language, Speech, Manage voices. Choose it in Speech output and the same rows
+follow under its name. It starts with the voice chosen in Windows' Settings, at
+rate 0 and full volume, and everything you set is kept apart from SAPI 5's, so
+you can go from one to the other and find each as you left it. Automatic never
+uses it. The natural voices you add for Narrator are not in the list: Windows
+keeps those for Narrator.
 
 **Test speech**, after those rows on each speech's page (straight after Speech
 output when there are none), reads a sentence in that speech as it is set now:
@@ -110,7 +119,7 @@ own, or a screen reader of its own, apart from the menus. With it off,
 everything is read as before.
 
 Each page starts with Speech output, then the voice, rate, rate boost, pitch
-and volume while SAPI 5 speaks it (the system voice on the Mac; on the phone,
+and volume while SAPI 5 or Windows OneCore speaks it (the system voice on the Mac; on the phone,
 its Android speech engine, rate, pitch and volume). The first speech's page
 then has Speech calibration. The second's has **Follow the first speech's
 calibration**, and its own Speech calibration only while that is off. Test
@@ -128,10 +137,10 @@ voice keeps its speech's measurement. Each line is timed by the measurement of
 the speech that reads it, and hints are always the first speech's.
 
 The two speeches can speak at once. A screen reader that both of them use is
-the same one, so their lines simply go to it. Two SAPI 5 voices are two
-voices, each with its own settings, and a line cuts off only what its own
-speech is saying; Use modern output, on the first speech's page, is for both
-SAPI 5 voices. A key in the menus, and Control, stop only the first speech:
+the same one, so their lines simply go to it. Two SAPI 5 or OneCore voices are
+two voices, each with its own settings, and a line cuts off only what its own
+speech is saying; Use modern output, on the first speech's page, is for all of
+them. A key in the menus, and Control, stop only the first speech:
 the second reads what is said during a game, and nothing stops it before it
 has been heard. When both speeches use the same screen reader they are one
 voice, and stopping it stops both. Reset all settings turns the second speech off
@@ -514,7 +523,7 @@ Then the packages to play:
 | `pygame-ce` | the window, the keyboard and the frame loop (`audiodefence/__main__.py`, `ui/`) |
 | `numpy` | the audio maths: decoding, mixing, the Freeverb reverb (`s3d/`) |
 | `av` (PyAV) | decodes the game's `.m4a` sounds (`s3d/decoder.py`) — without it no sound plays |
-| `comtypes` | the SAPI 5 voice, used when no screen reader is running (`platform/speech.py`); skip it if you always play with a screen reader |
+| `comtypes` | the Windows OneCore voices and the SAPI 5 voice, used when no screen reader is running (`platform/speech.py`); skip it if you always play with a screen reader |
 
 Nothing else is imported outside the standard library. OpenAL Soft
 (`vendor/openal/soft_oal.dll`) and Prism (`vendor/prism/prism.dll`), which
@@ -557,7 +566,7 @@ Settings, saves and the log live in `%APPDATA%\AudioDefence` (on the Mac,
 | file | what is in it |
 |---|---|
 | `save.json` | progress: coins, diamonds, weapons, power-ups, missions, challenges, statistics |
-| `settings.json` | control scheme, button mode, turn sensitivity, menu arrows, cursor memory, tutorial text, the announcer, the game volume, menu music volume, the update check and a version you skipped, how strong the vibration and the trigger feel are, and whether hints name keys or controller buttons, and which controller's, the speech output and SAPI 5's voice, rate, rate boost, pitch and volume, whether hints are read and the pause before them, whether the second speech is used and its own output, voice, rate, rate boost, pitch and volume, whether it follows the first speech's calibration, and how fast each speech was measured to read, the 3D sound; on the phone, each speech's engine, the shake sensitivity and how strongly the phone vibrates too |
+| `settings.json` | control scheme, button mode, turn sensitivity, menu arrows, cursor memory, tutorial text, the announcer, the game volume, menu music volume, the update check and a version you skipped, how strong the vibration and the trigger feel are, and whether hints name keys or controller buttons, and which controller's, the speech output, SAPI 5's and Windows OneCore's voice, rate, rate boost, pitch and volume, whether hints are read and the pause before them, whether the second speech is used and its own output, voice, rate, rate boost, pitch and volume, whether it follows the first speech's calibration, and how fast each speech was measured to read, the 3D sound; on the phone, each speech's engine, the shake sensitivity and how strongly the phone vibrates too |
 | `keys.json` | the key bindings, and each kind of controller's, by its name |
 
 Deleting the folder starts a fresh profile — the first run then begins on Gyro
@@ -584,7 +593,7 @@ app. Nothing in the game itself asks which it is on:
 | | Windows | Mac |
 |---|---|---|
 | the game | `AudioDefence.exe`, with `game/` beside it | `AudioDefence.app`, with the game's data inside it |
-| speech | NVDA, the other screen readers through Prism, SAPI 5 | VoiceOver, then the system voice |
+| speech | NVDA, the other screen readers through Prism, SAPI 5, Windows OneCore | VoiceOver, then the system voice |
 | settings, saves, log | `%APPDATA%\AudioDefence` | `~/Library/Application Support/AudioDefence` |
 | OpenAL Soft | `vendor/openal/soft_oal.dll` | `vendor/openal-mac/libopenal.dylib` |
 | release zip | `AudioDefence-Win-<version>.zip` | `AudioDefenceMac-<version>.zip` |
@@ -1402,7 +1411,7 @@ can be checked against the binary or put back. Listed below are the ones you wou
 rest are internal — analytics that only log locally, a sanity check that only printed, an undefined return
 value nothing reads.
 
-There are **186 divergences** and **15 original quirks kept on purpose** in the notes, of which 82 are
+There are **187 divergences** and **15 original quirks kept on purpose** in the notes, of which 82 are
 listed here.
 
 ### 1. Windows standing in for a phone
@@ -1584,7 +1593,7 @@ replacing them.
   **Settings → Miscellaneous → Tutorial text** chooses when, or turns it off: Enter steps to the next
   setting, Shift+Enter to the previous.
 - **Settings → Speech**: Speech output — Automatic, or one screen reader or voice only — SAPI 5's
-  voice, rate, rate boost, pitch and volume, whether hints are read and how long after their item, and a
+  or Windows OneCore's voice, rate, rate boost, pitch and volume, whether hints are read and how long after their item, and a
   calibration that measures how fast the speech reads, which the game asks for when it starts until it has
   been done. A second speech, with its own output, voice and calibration, can read what is said during a
   game. See [Accessibility](#accessibility) and [A second speech](#a-second-speech).

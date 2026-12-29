@@ -563,12 +563,25 @@ class GameParameters:
     #: settings, kept the same way
     SECOND_SAPI_KEYS = {'voice': 'secondSapiVoice', 'rate': 'secondSapiRate', 'boost': 'secondSapiRateBoost',
                         'pitch': 'secondSapiPitch', 'volume': 'secondSapiVolume'}
+    #: PORT ADDITION (user request, 2026-12-29): Windows OneCore's, each speech's, kept apart from SAPI 5's so that
+    #: changing Speech output from one to the other and back finds its voice as it was left
+    ONECORE_KEYS = {'voice': 'oneCoreVoice', 'rate': 'oneCoreRate', 'boost': 'oneCoreRateBoost',
+                    'pitch': 'oneCorePitch', 'volume': 'oneCoreVolume'}
+    SECOND_ONECORE_KEYS = {'voice': 'secondOneCoreVoice', 'rate': 'secondOneCoreRate',
+                           'boost': 'secondOneCoreRateBoost', 'pitch': 'secondOneCorePitch',
+                           'volume': 'secondOneCoreVolume'}
 
     def sapi_config(self) -> dict:
         return self._voice_config(self.SAPI_KEYS)
 
     def second_sapi_config(self) -> dict:
         return self._voice_config(self.SECOND_SAPI_KEYS)
+
+    def onecore_config(self) -> dict:
+        return self._voice_config(self.ONECORE_KEYS)
+
+    def second_onecore_config(self) -> dict:
+        return self._voice_config(self.SECOND_ONECORE_KEYS)
 
     def _voice_config(self, keys: dict) -> dict:
         from ..platform import host
@@ -595,6 +608,18 @@ class GameParameters:
         from ..platform.speech import Speech
         self._set_voice(self.SECOND_SAPI_KEYS, changes)
         Speech.shared().configure_second_sapi(**self.second_sapi_config())
+
+    def set_onecore(self, **changes) -> None:
+        """Windows OneCore's, as `set_sapi`."""
+        from ..platform.speech import Speech
+        self._set_voice(self.ONECORE_KEYS, changes)
+        Speech.shared().configure_onecore(**self.onecore_config())
+
+    def set_second_onecore(self, **changes) -> None:
+        """The second speech's, as `set_sapi`."""
+        from ..platform.speech import Speech
+        self._set_voice(self.SECOND_ONECORE_KEYS, changes)
+        Speech.shared().configure_second_onecore(**self.second_onecore_config())
 
     def _set_voice(self, keys: dict, changes: dict) -> None:
         for key, value in changes.items():

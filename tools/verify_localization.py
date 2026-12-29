@@ -43,8 +43,8 @@ FIELDS = {'title', 'subtitle', 'description', 'objective', 'tip', 'tips', 'displ
 #: Lines the port speaks that are not phrases from the table, and are meant to stay as they are: screen
 #: reader names, key names, the two states of a switch.
 LEFT_ALONE = {
-    'ON', 'OFF', 'NVDA', 'SAPI 5', 'Narrator', 'ZoomText', 'Window-Eyes', 'System Access', 'PC-Talker',
-    'Sense Reader', 'Boy PC Reader', 'Page Up', 'Page Down', 'Shift', 'Shift plus Enter', 'Enter',
+    'ON', 'OFF', 'NVDA', 'SAPI 5', 'Windows OneCore', 'Narrator', 'ZoomText', 'Window-Eyes', 'System Access',
+    'PC-Talker', 'Sense Reader', 'Boy PC Reader', 'Page Up', 'Page Down', 'Shift', 'Shift plus Enter', 'Enter',
     'Escape', 'Tab', 'Control', 'Cross', 'Circle', 'Square', 'Triangle', 'L1', 'R1', 'L2', 'R2', 'L3',
     'R3', 'LB', 'RB', 'LT', 'RT', 'ZL', 'ZR',
 }

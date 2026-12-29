@@ -1,6 +1,7 @@
 """Screen reader output, all of it through Prism: NVDA first; otherwise another screen reader (JAWS,
-ZoomText, System Access and the rest, and Narrator); otherwise SAPI 5.  On the Mac: VoiceOver, otherwise the
-system voice (platform/macspeech.py), which take NVDA's and SAPI 5's places here.
+ZoomText, System Access and the rest, and Narrator); otherwise SAPI 5.  Windows' OneCore voices speak too, when
+Settings asks for them.  On the Mac: VoiceOver, otherwise the system voice (platform/macspeech.py), which take
+NVDA's and SAPI 5's places here.
 
 This replaces VoiceOver's reading of labels and UIAccessibilityPostNotification announcements, and the port
 counts as a VoiceOver player whichever of them is speaking (Speech.screen_reader_running).
@@ -16,9 +17,6 @@ from ctypes import wintypes
 from xml.sax.saxutils import escape
 
 from .. import localization
-from .. import localization
-from .. import localization
-from .. import localization
 from . import host
 
 log = logging.getLogger('speech')
@@ -29,14 +27,16 @@ log = logging.getLogger('speech')
 OUTPUTS = (('auto', 'Automatic'), ('nvda', 'NVDA'), ('jaws', 'JAWS'), ('zdsr', 'ZDSR'), ('narrator', 'Narrator'),
            ('zoomtext', 'ZoomText'), ('systemaccess', 'System Access'), ('windoweyes', 'Window-Eyes'),
            ('pctalker', 'PC-Talker'), ('boypcreader', 'Boy PC Reader'), ('sensereader', 'Sense Reader'),
-           ('sapi', 'SAPI 5'))
+           ('sapi', 'SAPI 5'), ('onecore', 'Windows OneCore'))
 if host.MAC:
     #: the Mac's: VoiceOver where Windows has NVDA, and the system voice under SAPI 5's key, 'sapi', since it
     #: does SAPI 5's job and takes the same settings (Settings -> Speech's voice, rate, pitch and volume)
     OUTPUTS = (('auto', 'Automatic'), ('voiceover', 'VoiceOver'), ('sapi', 'System voice'))
-#: the screen reader the game speaks to directly, and what the built-in voice is called
+#: the screen reader the game speaks to directly
 SCREEN_READER = 'voiceover' if host.MAC else 'nvda'
-VOICE_NAME = dict(OUTPUTS)['sapi']
+#: PORT ADDITION: the outputs that are voices the game speaks with itself, each with a voice, rate, rate boost, pitch
+#: and volume of its own.  On the Mac only the system voice: 'onecore' is not among its OUTPUTS
+OWN_VOICES = ('sapi', 'onecore')
 #: the choices Prism speaks for, by Prism's own names for them
 PRISM_NAMES = {'jaws': 'JAWS', 'narrator': 'UIA', 'zoomtext': 'ZoomText', 'systemaccess': 'SystemAccess',
                'windoweyes': 'WindowEyes', 'pctalker': 'PCTalker', 'zdsr': 'ZDSR', 'boypcreader': 'BoyPCReader',
@@ -184,10 +184,10 @@ class _Readers:
     NVDA is `_Nvda` above, on the same Prism context, and is asked before every line whether it is running.
     The others are tried in Speech output's order (OUTPUTS), not Prism's own.  Prism also offers plain
     voices (OneCore, its own SAPI); those are left out, so with no screen reader running the voice is the
-    same SAPI 5 one as before, with its own settings (_Sapi).  Narrator is reached through Prism's UI
-    Automation notifications ('UIA'), which Prism ranks last and which report themselves ready whether
-    Narrator is running or not - sent with nothing listening, a line would be lost - so the game asks
-    Windows itself whether Narrator.exe is running, and uses them only then.  A screen reader started
+    same SAPI 5 one as before, with its own settings (_Sapi), and OneCore's come through the same door
+    (_OneCore).  Narrator is reached through Prism's UI Automation notifications ('UIA'), which Prism ranks
+    last and which report themselves ready whether Narrator is running or not - sent with nothing listening, a
+    line would be lost - so the game asks Windows itself whether Narrator.exe is running, and uses them only then.  A screen reader started
     while the game runs is looked for every few seconds, and one that stops or fails is let go at once and
     SAPI 5 speaks the line instead."""
 
@@ -369,10 +369,10 @@ class _SapiThread(threading.Thread):
     def _configure(self, voice_id, rate: int, volume: int) -> None:
         token = self.sapi.token_on(self.voice, voice_id) if voice_id else None
         if token is None:
-            # Control Panel's voice, as a new SpVoice starts on.  Choosing it after another voice used to leave this
-            # one on that other voice: nothing put it back (user report, 2026-10-03), so the speech kept the last
-            # voice picked while the row said Control Panel.
-            token = self.client.CreateObject('SAPI.SpVoice').Voice
+            # Control Panel's voice, as a new SpVoice starts on (OneCore's own default, for `_OneCore`).  Choosing it
+            # after another voice used to leave this one on that other voice: nothing put it back (user report,
+            # 2026-10-03), so the speech kept the last voice picked while the row said Control Panel.
+            token = self.sapi.default_token(self.voice)
         if token.Id != self.voice.Voice.Id:
             self.voice.Voice = token
             if not self.rendering and not self.streaming:
@@ -615,7 +615,7 @@ class _BoostThread(threading.Thread):
     def run(self) -> None:
         voice = None
         while True:
-            voice_id = self.queue.get()
+            owner, voice_id = self.queue.get()            # _Sapi or _OneCore, and one of its voices
             try:
                 if voice is None:
                     import comtypes
@@ -623,11 +623,11 @@ class _BoostThread(threading.Thread):
                     import comtypes.client
                     voice = comtypes.client.CreateObject('SAPI.SpVoice')
                     voice.AddRef()                        # not closed as the game goes, either
-                found = _Sapi.measure_boost(voice, voice_id)
+                found = owner.measure_boost(voice, voice_id)
             except Exception as exc:
                 log.info('SAPI rate boost not measured: %s', exc)
                 found = False
-            _Sapi._boost[voice_id or ''] = found
+            owner._boost[voice_id or ''] = found
 
 
 class _Sapi:
@@ -647,7 +647,9 @@ class _Sapi:
     #: whether each voice takes the rate boost (boost_supported), kept for the session: it is the voice's own
     #: fact, whichever speech is using it.  None while _BoostThread is finding out
     _boost: dict = {}
-    _boost_thread = None
+    _boost_thread = None                                  # one for every voice, OneCore's too
+    #: whether a new SpVoice is on the voice this one speaks with when none is chosen
+    STARTS_ON_DEFAULT = True
 
     def __init__(self, player=None):
         #: PORT ADDITION: the device the game plays this voice through (speech_audio.py) - the shared one for the
@@ -662,6 +664,7 @@ class _Sapi:
         self._voices = None
         self.thread = None                                # the speaking voice lives there (PORT ADDITION)
         self.generation = 0
+        self.spoke = False                                # since its speech last spoke with another (`_speak_with`)
         try:
             import comtypes
             comtypes.CoInitialize()                       # importing it sets COM up only on the thread that
@@ -680,21 +683,32 @@ class _Sapi:
         return self._player
 
     def voices(self) -> list:
-        """(id, name) for every installed SAPI 5 voice, in SAPI's own order."""
+        """(id, name) for every installed voice, in SAPI's own order."""
         if self._voices is None:
             self._voices = []
             if self.voice is not None:
-                tokens = self.voice.GetVoices()
+                tokens = self.tokens(self.voice)
                 for i in range(tokens.Count):
                     token = tokens.Item(i)
                     self._voices.append((str(token.Id), str(token.GetDescription())))
         return self._voices
 
     @staticmethod
-    def token_on(voice, voice_id):
+    def tokens(voice):
+        """Every voice there is to choose from, asked for on the thread that made this SpVoice."""
+        return voice.GetVoices()
+
+    @classmethod
+    def default_token(cls, _voice):
+        """The voice spoken with when none is chosen: Control Panel's."""
+        import comtypes.client
+        return comtypes.client.CreateObject('SAPI.SpVoice').Voice
+
+    @classmethod
+    def token_on(cls, voice, voice_id):
         """The token for this voice id, asked of a given SpVoice: COM objects belong to one thread, so the
         speaking thread looks its own up rather than being handed one."""
-        tokens = voice.GetVoices()
+        tokens = cls.tokens(voice)
         for i in range(tokens.Count):
             if tokens.Item(i).Id == voice_id:
                 return tokens.Item(i)
@@ -731,7 +745,7 @@ class _Sapi:
             if _Sapi._boost_thread is None:
                 _Sapi._boost_thread = _BoostThread()
                 _Sapi._boost_thread.start()
-            _Sapi._boost_thread.queue.put(voice_id)
+            _Sapi._boost_thread.queue.put((type(self), voice_id))
         return bool(self._boost.get(key))
 
     @classmethod
@@ -740,7 +754,7 @@ class _Sapi:
         import comtypes.client as client
         from comtypes.gen import SpeechLib
         token = cls.token_on(voice, voice_id) if voice_id else None
-        voice.Voice = token if token is not None else client.CreateObject('SAPI.SpVoice').Voice
+        voice.Voice = token if token is not None else cls.default_token(voice)
         voice.Rate = 10
         line = 'Reload your weapon and get ready.'
 
@@ -754,7 +768,7 @@ class _Sapi:
             return len(_SapiThread._bytes_of(stream))
         plain = length(line, cls.SVSF_IS_NOT_XML)
         boosted = length('<rate speed="10">%s</rate>' % line, cls.SVSF_IS_XML)
-        log.info('SAPI rate boost for %s: %s', voice_id or 'the Control Panel voice',
+        log.info('SAPI rate boost for %s: %s', voice_id or voice.Voice.Id,
                  'yes' if plain and boosted < 0.9 * plain else 'no')
         return bool(plain) and boosted < 0.9 * plain
 
@@ -763,7 +777,7 @@ class _Sapi:
         if self.thread is None:
             self.thread = _SapiThread(self)
             self.thread.start()                           # not waited for: the queue keeps the order, and
-            if self.config != SAPI_DEFAULTS:              # making a voice took 80 ms of the game's time
+            if self.config != SAPI_DEFAULTS or not self.STARTS_ON_DEFAULT:   # making a voice took 80 ms here
                 self.thread.configure(self.config['voice'], self.rate(), self.volume())
         return self.thread
 
@@ -791,6 +805,7 @@ class _Sapi:
             flags |= self.SVSF_IS_XML
         else:
             body, flags = (text, None), flags | self.SVSF_IS_NOT_XML
+        self.spoke = True
         engine = self.modern_audio()                      # the card is opened by the thread, not here
         if interrupt:
             self.generation += 1
@@ -837,6 +852,51 @@ class _Sapi:
         self.player().close()                             # the thread is idle, and this costs under a ms)
 
 
+class _OneCore(_Sapi):
+    """PORT ADDITION (user request, 2026-12-29): Windows' OneCore voices, the ones Windows' Settings installs.
+
+    They are kept apart from SAPI 5's, in a list of their own, and SAPI speaks with them all the same once it is
+    handed one: everything `_Sapi` does - the thread, Use modern output, the pitch, the rate boost - is theirs too.
+    Only what is Control Panel's is not.  Another maker's voice can put itself in the list; the one tried is left out
+    by Windows itself, and SAPI cannot speak with it, so only Microsoft's are taken: the same ones Windows offers."""
+
+    CATEGORY = r'HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Speech_OneCore\Voices'
+    STARTS_ON_DEFAULT = False                             # a new SpVoice is on Control Panel's voice, a SAPI 5 one
+    _boost: dict = {}
+
+    def __init__(self, player=None):
+        super().__init__(player)
+        self.panel_rate, self.panel_volume = 0, 100       # Control Panel's are SAPI 5's
+        try:
+            if self.voice is not None and not self.tokens(self.voice).Count:
+                log.info('no OneCore voices here')
+                self.voice = None
+        except Exception as exc:                          # a Windows without them
+            log.info('OneCore voices not available: %s', exc)
+            self.voice = None
+
+    @classmethod
+    def _category(cls):
+        import comtypes.client
+        category = comtypes.client.CreateObject('SAPI.SpObjectTokenCategory')
+        category.SetId(cls.CATEGORY, False)
+        return category
+
+    @classmethod
+    def tokens(cls, _voice):
+        return cls._category().EnumerateTokens('Vendor=Microsoft')
+
+    @classmethod
+    def default_token(cls, voice):
+        """The voice chosen in Windows' Settings, under Speech, or the first there is."""
+        try:
+            token = cls.token_on(voice, cls._category().Default)
+        except Exception as exc:                          # none is set, or it has gone
+            log.debug('no default OneCore voice: %s', exc)
+            token = None
+        return token if token is not None else cls.tokens(voice).Item(0)
+
+
 class _NoReaders:
     """The Mac has no Prism: VoiceOver is spoken to directly, as NVDA is on Windows."""
     ctx = None
@@ -866,9 +926,10 @@ class Speech:
     client, the others through the same Prism context - so its lines simply go to it, and one that interrupts
     cuts what it is saying, as it always has.  SAPI 5 is two voices (`_Sapi`), each with its own thread, its own
     settings and its own device for Use modern output, so neither cuts the other off; on the Mac, two system
-    voices.  A line interrupts only the output it is sent to.  A key in the menus cuts the first SAPI 5 voice
-    (`interrupt_sapi`) and Control the first speech (`stop`); the second is stopped only by the game, when a part
-    of the story is skipped or paused (`stop_in_game`).
+    voices.  Windows OneCore is two voices more in the same way (`_OneCore`), and a speech that changes from one of
+    its two to the other cuts the first (`_speak_with`).  A line interrupts only the output it is sent to.  A key in
+    the menus cuts the first speech's own voice (`interrupt_sapi`) and Control the first speech (`stop`); the second
+    is stopped only by the game, when a part of the story is skipped or paused (`stop_in_game`).
     """
     _shared: 'Speech | None' = None
 
@@ -888,6 +949,8 @@ class Speech:
         self._sapi = None
         self.choice = 'auto'                              # Speech output (OUTPUTS), set from the settings
         self.sapi_config = dict(SAPI_DEFAULTS)            # SAPI 5's voice and the rest, likewise
+        self.onecore_config = dict(SAPI_DEFAULTS)         # and OneCore's, which are kept apart
+        self._onecore = None
         self._silent = False                              # the chosen one could not speak the last line
         #: PORT ADDITION: how many lines have been spoken or stopped, so that a hint waiting to be read can
         #: tell that something else has been said since (ui/reading.py)
@@ -896,7 +959,10 @@ class Speech:
         self.second_on = False                            # Use second speech: whether it reads in-game text
         self.second_choice = 'auto'                       # its Speech output
         self.second_config = dict(SAPI_DEFAULTS)          # its SAPI 5 voice and the rest
+        self.second_onecore_config = dict(SAPI_DEFAULTS)
         self._second_sapi = None
+        self._second_onecore = None
+        self._second_player = None                        # the device both of its own voices are played through
         self._second_silent = False
 
     @property
@@ -923,6 +989,29 @@ class Speech:
         if configure is not None:
             configure(**self.sapi_config)
 
+    @property
+    def onecore(self) -> _OneCore:
+        """PORT ADDITION (user request, 2026-12-29): Windows' OneCore voice, made the first time it is wanted."""
+        if self._onecore is None:
+            self._onecore = _OneCore()
+            self._onecore.configure(**self.onecore_config)
+        return self._onecore
+
+    def configure_onecore(self, **config) -> None:
+        """OneCore's voice, rate, boost, pitch and volume, from the settings."""
+        self.onecore_config = dict(SAPI_DEFAULTS, **config)
+        if self._onecore is not None:
+            self._onecore.configure(**self.onecore_config)
+
+    @staticmethod
+    def _speak_with(voice, other, text: str, interrupt: bool) -> bool:
+        """A line for one of a speech's own voices.  What it was saying with the `other`, before its Speech output was
+        changed, stops first: each voice cuts only its own lines, and the two would be heard together."""
+        if other is not None and other.spoke:
+            other.spoke = False
+            other.stop()
+        return voice.speak(text, interrupt)
+
     # --- the second speech (PORT ADDITION, user request, 2026-10-03) -----------------------------------------
     @property
     def second_sapi(self) -> _Sapi:
@@ -933,18 +1022,31 @@ class Speech:
                 from .macspeech import SystemVoice
                 self._second_sapi = SystemVoice()
             else:
-                from .speech_audio import SpeechAudio
-                self._second_sapi = _Sapi(player=SpeechAudio())
+                self._second_sapi = _Sapi(player=self._second_device())
             self._second_sapi.configure(**self.second_config)
         return self._second_sapi
+
+    @property
+    def second_onecore(self) -> _OneCore:
+        """The second speech's OneCore voice, made as `second_sapi` is."""
+        if self._second_onecore is None:
+            self._second_onecore = _OneCore(player=self._second_device())
+            self._second_onecore.configure(**self.second_onecore_config)
+        return self._second_onecore
+
+    def _second_device(self):
+        if self._second_player is None:
+            from .speech_audio import SpeechAudio
+            self._second_player = SpeechAudio()
+        return self._second_player
 
     def made_second(self):
         """The second speech's voice if it has been made, else None - asking makes nothing."""
         return self._second_sapi
 
     def prepare_second(self) -> None:
-        """PORT ADDITION (user report, 2026-10-03): make the second speech's SAPI 5 voice now, while nothing is
-        waiting on it, when its Speech output is SAPI 5.  Made on first need, it was made as Second speech
+        """PORT ADDITION (user report, 2026-10-03): make the second speech's voice now, while nothing is
+        waiting on it, when its Speech output is SAPI 5 or OneCore.  Made on first need, it was made as Second speech
         settings opened - its voice, its device and the rate boost measured, a third of a second on Windows -
         and the page came up that much late.  The app asks while the logo is showing (`App`).
 
@@ -954,7 +1056,13 @@ class Speech:
         that makes them, so the voice the game keeps is still made here; what takes the time, loading the
         library, needs nothing of it (`_load_second`), and the rate boost has a thread of its own
         (`_BoostThread`).  What is left here is about 25 ms."""
-        if self.second_choice != 'sapi' or self._second_sapi is not None:
+        if self.second_choice == 'onecore':
+            made = self._second_onecore
+        elif self.second_choice == 'sapi':
+            made = self._second_sapi
+        else:
+            return
+        if made is not None:
             return
         if host.MAC:                                      # its system voice takes no COM: made as it was
             self._make_second()
@@ -977,8 +1085,8 @@ class Speech:
 
     def _make_second(self) -> None:
         try:
-            voice = self.second_sapi
-            voice.boost_supported(self.second_config.get('voice'))   # what the page asks first
+            voice = self.second_onecore if self.second_choice == 'onecore' else self.second_sapi
+            voice.boost_supported(voice.config['voice'])  # what the page asks first
         except Exception:
             log.exception('the second speech could not be prepared')
 
@@ -987,6 +1095,11 @@ class Speech:
         self.second_config = dict(SAPI_DEFAULTS, **config)
         if self._second_sapi is not None:
             self._second_sapi.configure(**self.second_config)
+
+    def configure_second_onecore(self, **config) -> None:
+        self.second_onecore_config = dict(SAPI_DEFAULTS, **config)
+        if self._second_onecore is not None:
+            self._second_onecore.configure(**self.second_onecore_config)
 
     def speak_in_game(self, text, interrupt: bool = True, braille=None) -> None:
         """PORT ADDITION (user request, 2026-10-03): the one door for text read out during a game - the Extra
@@ -1011,17 +1124,19 @@ class Speech:
             braille = localization.translate(str(braille))
         log.debug('speak (second): %s', text)
         choice = self.second_choice
-        if choice not in PRISM_NAMES and choice not in (SCREEN_READER, 'sapi'):
+        if choice not in PRISM_NAMES and choice != SCREEN_READER and choice not in OWN_VOICES:
             if self.nvda.speak(text, interrupt, braille):
                 return
             if self.readers.speak(text, interrupt, braille=braille):
                 return
-            self.second_sapi.speak(text, interrupt)
+            self._speak_with(self.second_sapi, self._second_onecore, text, interrupt)
             return
         if choice == SCREEN_READER:
             spoken = self.nvda.speak(text, interrupt, braille)
         elif choice == 'sapi':
-            spoken = self.second_sapi.speak(text, interrupt)
+            spoken = self._speak_with(self.second_sapi, self._second_onecore, text, interrupt)
+        elif choice == 'onecore':
+            spoken = self._speak_with(self.second_onecore, self._second_sapi, text, interrupt)
         else:
             spoken = self.readers.speak(text, interrupt, PRISM_NAMES[choice], braille)
         if spoken == self._second_silent:
@@ -1054,13 +1169,15 @@ class Speech:
             braille = localization.translate(str(braille))
         log.debug('speak: %s', text)
         choice = self.choice
-        if choice not in PRISM_NAMES and choice not in (SCREEN_READER, 'sapi'):
+        if choice not in PRISM_NAMES and choice != SCREEN_READER and choice not in OWN_VOICES:
             self._speak_automatic(text, interrupt, braille)
             return
         if choice == SCREEN_READER:
             spoken = self.nvda.speak(text, interrupt, braille)
         elif choice == 'sapi':
-            spoken = self.sapi.speak(text, interrupt)
+            spoken = self._speak_with(self.sapi, self._onecore, text, interrupt)
+        elif choice == 'onecore':
+            spoken = self._speak_with(self.onecore, self._sapi, text, interrupt)
         else:
             spoken = self.readers.speak(text, interrupt, PRISM_NAMES[choice], braille)
         if spoken == self._silent:                        # said once, as it starts or stops
@@ -1080,7 +1197,7 @@ class Speech:
             return
         if self.readers.speak(text, interrupt, braille=braille):
             return
-        self.sapi.speak(text, interrupt)
+        self._speak_with(self.sapi, self._onecore, text, interrupt)
 
     def automatic_output(self) -> str:
         """What Automatic speaks through right now, without speaking: 'nvda' ('voiceover' on the Mac),
@@ -1098,22 +1215,23 @@ class Speech:
             return self.nvda.running()
         if choice == 'sapi':
             return self.sapi.voice is not None
+        if choice == 'onecore':                           # not on a Windows without such voices
+            return self.onecore.voice is not None
         return self.readers.current(PRISM_NAMES.get(choice)) is not None
 
     def shutdown(self) -> None:
         """PORT ADDITION: the game is closing: stop speaking and let go of what speech has opened, before
         the engine goes.  A line still waiting was heard carrying on by itself after the game had fallen
         silent, and then the window closed on top of it."""
-        try:
-            if self._sapi is not None:                    # only what has actually been used: `sapi` and
-                self._sapi.shutdown()                     # `readers` make their own on being asked for, and
-        except Exception:                                 # building Prism to tell it to stop took 80 ms
-            log.exception('the speech card was not closed cleanly')
-        try:
-            if self._second_sapi is not None:             # the second speech's voice, likewise
-                self._second_sapi.shutdown()
-        except Exception:
-            log.exception("the second speech's card was not closed cleanly")
+        # only what has actually been used: `sapi` and `readers` make their own on being asked for, and building
+        # Prism to tell it to stop took 80 ms
+        for name, voice in (('sapi', self._sapi), ('onecore', self._onecore), ('second sapi', self._second_sapi),
+                            ('second onecore', self._second_onecore)):
+            try:
+                if voice is not None:
+                    voice.shutdown()
+            except Exception:
+                log.exception('the speech card was not closed cleanly (%s)', name)
         try:
             self.nvda.stop()
             if self._readers is not None:
@@ -1123,15 +1241,14 @@ class Speech:
 
     def modern_audio_changed(self) -> None:
         """PORT ADDITION: Settings -> Speech -> Use modern output was pressed (user request).  Only what
-        been built is told: a game that has never spoken through SAPI has nothing to hand back."""
-        if self._sapi is not None:
-            self._sapi.modern_audio_changed()
-        changed = getattr(self._second_sapi, 'modern_audio_changed', None)
-        if changed is not None:                           # one row for both SAPI 5 voices
-            changed()
+        has been built is told: a game that has never spoken through SAPI has nothing to hand back."""
+        for voice in (self._sapi, self._onecore, self._second_sapi, self._second_onecore):
+            changed = getattr(voice, 'modern_audio_changed', None)
+            if changed is not None:                       # one row for all of them
+                changed()
 
     def interrupt_sapi(self) -> None:
-        """PORT ADDITION: cut what SAPI 5 is saying, whoever is speaking now (user request).
+        """PORT ADDITION: cut what SAPI 5 (or OneCore) is saying, whoever is speaking now (user request).
 
         `stop` asks whoever speaks *now*, which is the wrong question while a line is in the air: changing
         Speech output from SAPI 5 to Automatic left SAPI's line playing to the end, since by then Automatic
@@ -1140,9 +1257,9 @@ class Speech:
         """
         from .speech_audio import SpeechAudio
         SpeechAudio.shared().stop()                       # what the game is playing: gone at once
-        sapi = self._sapi
-        if sapi is not None and getattr(sapi, 'thread', None) is not None:   # and what it was about to say
-            sapi.stop()
+        for voice in (self._sapi, self._onecore):         # and what it was about to say
+            if voice is not None and getattr(voice, 'thread', None) is not None:
+                voice.stop()
         # Not the second speech's voice (user request, 2026-10-03): it reads what is said during a game, and a
         # key pressed to play must not cut a line a player needs to hear.  It plays on its own player, which the
         # line above does not reach.
@@ -1156,6 +1273,9 @@ class Speech:
         elif choice == 'sapi':
             if self._sapi is not None:
                 self._sapi.stop()
+        elif choice == 'onecore':
+            if self._onecore is not None:
+                self._onecore.stop()
         elif choice in PRISM_NAMES:
             if self._readers is not None:
                 self._readers.stop()
@@ -1185,6 +1305,9 @@ class Speech:
         elif choice == 'sapi':
             if self._second_sapi is not None:
                 self._second_sapi.stop()
+        elif choice == 'onecore':
+            if self._second_onecore is not None:
+                self._second_onecore.stop()
         elif choice in PRISM_NAMES:
             if self._readers is not None:
                 self._readers.stop()

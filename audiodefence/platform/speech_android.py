@@ -30,7 +30,6 @@ log = logging.getLogger('speech')
 
 OUTPUTS = (('auto', 'Automatic'), ('sapi', 'Android speech'))
 SCREEN_READER = 'none'
-VOICE_NAME = dict(OUTPUTS)['sapi']
 PRISM_NAMES: dict = {}
 SAPI_DEFAULTS = {'voice': None, 'rate': None, 'boost': False, 'pitch': 0, 'volume': None}
 

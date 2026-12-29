@@ -38,6 +38,10 @@ SETTINGS_KEYS = frozenset({'buttonMode', 'controlScheme', 'sensivity', 'menuAxis
                           'secondSpeech', 'secondSpeechOutput', 'secondSapiVoice', 'secondSapiRate',
                           'secondSapiRateBoost', 'secondSapiPitch', 'secondSapiVolume', 'secondSapiEngine',
                           'secondSpeechFollows',
+                          # PORT ADDITION (user request, 2026-12-29): the OneCore voices, each speech's
+                          'oneCoreVoice', 'oneCoreRate', 'oneCoreRateBoost', 'oneCorePitch', 'oneCoreVolume',
+                          'secondOneCoreVoice', 'secondOneCoreRate', 'secondOneCoreRateBoost',
+                          'secondOneCorePitch', 'secondOneCoreVolume',
                           # PORT ADDITION (user request, 2026-10-05): Settings -> Sound -> 3D sound
                           'sound3d'})
 INPUT_KEYS = frozenset({'keymap', 'padmap', 'padmaps'})
