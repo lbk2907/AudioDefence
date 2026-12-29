@@ -1,5 +1,5 @@
 unrelease:
-You can now play with Windows OneCore voices as well as SAPI 5 ones. Choose them under Speech output, in the Speech tab in Settings.
+The game is now able to speak with Windows' OneCore voices. Choose Windows OneCore as the Speech output in the Speech tab in Settings.
 The first keys you press after opening the game answer at once, and the main menu is read out sooner.
 Starting a challenge no longer freezes the game for a moment while its sounds load.
 The Lightning Rod arena in Extra is easier: smaller groups with more room between them, and one Colossus fewer in its second wave.
