@@ -1,4 +1,6 @@
 unrelease:
+
+27.01.01-1:
 The game is now able to speak with Windows' OneCore voices. Choose Windows OneCore as the Speech output in the Speech tab in Settings.
 Choosing another SAPI 5 voice in Settings no longer freezes the game.
 With Use modern output turned off, a SAPI 5 voice is heard in its own quality, not in that of Control Panel's voice.
