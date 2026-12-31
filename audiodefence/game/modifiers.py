@@ -75,15 +75,17 @@ PAIRED_FLAGS = {
 #: Diamond shot down has this chance of setting the player turning by themselves, one way or the other at
 #: random, until they kill a Zombie (`GameplayController.start_turning_by_itself`).
 LOOSE_CONTROL_PERCENT = 50
-#: how fast: a whole turn a second, spun round on the spot, three times as fast as the turn keys (two
+#: how fast: six tenths of a turn a second, spun round on the spot, nearly twice as fast as the turn keys (two
 #: radians a second) - and nothing the player does turns them meanwhile (`InfiniteScrollView.spun`).  It was
 #: a sixth of a turn a second, which turning against it won; the user asked for it faster, and funny, and
-#: for no way out but the kill.
-LOOSE_CONTROL_RADIANS_PER_SECOND = 2.0 * 3.14159265
+#: for no way out but the kill.  Then it was a whole turn a second, and the user, hearing it beside slower
+#: ones on 2027-01-01, chose one between a half and three quarters.
+LOOSE_CONTROL_RADIANS_PER_SECOND = 0.6 * 2.0 * 3.14159265
 #: and how long at the most, counted only while the game runs: a kill stops it sooner, and with no Zombie in
-#: reach - between waves, say - this does (user request).  Fifteen whole turns (user decision; it was eight
-#: at first): long enough that a spin begun as a wave comes in lets the Zombies close in while the player
-#: cannot turn, and the shot has to be timed as one sweeps past - the price of the card's Diamonds.
+#: reach - between waves, say - this does (user request).  Nine whole turns, so a spin that
+#: runs out leaves the player facing where it found them (user decision; it was eight seconds at first): long
+#: enough that a spin begun as a wave comes in lets the Zombies close in while the player cannot turn, and the
+#: shot has to be timed as one sweeps past - the price of the card's Diamonds.
 LOOSE_CONTROL_SECONDS = 15.0
 
 #: PORT ADDITION (user request, 2026-10-05): the enemies Empty Chambers keeps away - the ones a melee weapon

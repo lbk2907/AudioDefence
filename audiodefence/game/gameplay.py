@@ -732,7 +732,7 @@ class GameplayController:
             v.spun = False
 
     def turn_by_itself(self, dt: float) -> None:
-        """One tick of it: the view - and the aim with it - turned by a whole turn a second
+        """One tick of it: the view - and the aim with it - turned at its own speed
         (modifiers.LOOSE_CONTROL_RADIANS_PER_SECOND), whatever the player does, and its time counted down.
         Not while paused or dead, when the player cannot turn either and the time stands still."""
         direction = self.turning_by_itself

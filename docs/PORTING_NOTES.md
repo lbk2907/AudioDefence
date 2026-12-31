@@ -3291,7 +3291,7 @@ they were.
   suspect a side effect.  Every Diamond shot down has `LOOSE_CONTROL_PERCENT`, half, of setting the player
   turning by themselves (`DiamondDropper.die` to `GameplayController.start_turning_by_itself`), one way or
   the other at random, until they kill a Zombie - by anything, a bystander not counting (`Enemy.die`).  The
-  turn is a whole turn a second (`LOOSE_CONTROL_RADIANS_PER_SECOND`), spun round on the spot, added on
+  turn is six tenths of a turn a second (`LOOSE_CONTROL_RADIANS_PER_SECOND`), spun round on the spot, added on
   every update to the view's offset as the gyroscope's turning is (`InfiniteScrollView.turn_by`), so it is
   the same under Gyro, Swipe and Tilt and the aim goes with it.  Nothing the player does turns them
   meanwhile (user request, 2026-10-05): the view's three ways in from the player - the gyroscope's
@@ -3300,15 +3300,19 @@ they were.
   let what they are given go unread while it lasts (`InfiniteScrollView.spun`), and the yaw the gyroscope
   and the keys gather meanwhile is taken and thrown away each update as it always is, so the view does not
   jump when the turning stops.  It was a sixth of a turn a second at first, which turning against it won;
-  the user asked for it faster, funny, and with no way out but the kill.  Or the time: it stops by itself
-  after `LOOSE_CONTROL_SECONDS`, fifteen whole turns, counted only while the game runs (user request,
-  2026-10-05; eight at first, fifteen by the user's choice), for when no Zombie is in reach.  It does not run while paused or dead, and its time stands
+  the user asked for it faster, funny, and with no way out but the kill, and it became a whole turn a
+  second.  That was a little too fast: on 2027-01-01 the user heard it beside three quarters, a half and the
+  turn keys' own speed, and chose one between a half and three quarters.  Or the time: it stops by itself
+  after `LOOSE_CONTROL_SECONDS`, fifteen seconds, which is nine whole turns, so it leaves the player facing
+  where it found them; counted only while the game runs (user request, 2026-10-05; eight seconds at first,
+  fifteen by the user's choice), for when no Zombie is in reach.  It does not run while paused or dead, and its time stands
   still meanwhile.  A second Diamond while turning keeps the turn as it was, and the time it had left.  The rolls are Python's own, not the C `rand()` the original's stream is reproduced
   with, so a hand without the card draws exactly what it drew before.  It is dealt as a good card.
   Checked in an Endless game, muted: a Diamond shot down and the heading a whole turn round each second,
   the same with the turn key held against it, none at all in the second and a half after a Zombie was
   killed, and the turn key turning the player again after that; and with no kill, eight turns and then
-  none, at the first limit.
+  none, at the first limit.  At today's speed, heard by the user in an Endless game: nine turns in fifteen
+  seconds, ending on the heading they began on.
 
 * PORT ADDITION: Empty Chambers, a level-3 tarot card for the melee weapon alone (user request,
   2026-10-05): "Your guns are empty, so your Melee weapon is all you have. No Hulk, Berserk or Colossus will
