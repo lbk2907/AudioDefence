@@ -1790,8 +1790,9 @@ they were.
   outside `localization/` and the side files came back.  The question is asked as the update is (user
   request, the same day): No is not now and the next start asks again, and with Check for updates when the
   game starts switched off the start asks nothing, while Check for updates, finding nothing newer, offers
-  them.  At first No was remembered for that set of files and the start asked with the check off too.  A
-  one-file build has nowhere to keep the list and goes without.  Tested against a local server: two files
+  them.  At first No was remembered for that set of files and the start asked with the check off too.  The
+  one-file builds, which had nowhere to keep the list, are gone from the compiler (user request,
+  2027-01-01).  Tested against a local server: two files
   deleted and one changed, No asked again next start, Check for updates offering them, Yes putting back
   exactly the two, byte for byte,
   with the changed one and a player's own file untouched, a restart asked for only when a sound came back,

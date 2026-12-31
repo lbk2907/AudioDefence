@@ -655,8 +655,7 @@ speech, and PyInstaller comes with them for building.
     uv run compiler.py
 
 or double-click `compiler.command`. It is the same compiler with the same
-menu and flags, less the one-file builds, which on a Mac would unpack itself
-on every launch. It leaves `dist/AudioDefence` holding `AudioDefence.app`,
+menu and flags. It leaves `dist/AudioDefence` holding `AudioDefence.app`,
 readme.html, changelog.txt and license.txt, and zips it into
 `dist/AudioDefenceMac-<version>.zip`, keeping the app's links and execute
 bits so Finder unzips a working app. The game's data goes inside the app, at
@@ -2030,12 +2029,10 @@ its own. It asks which build you want:
     1. Release build: file the changelog under the version, build, zip, then build the Android app
     2. Android build: the Android app alone, leaving the changelog as it is
     3. Build without the zip
-    4. One-file build, zipped, as a release: the changelog filed, then the Android app too
-    5. One-file build without the zip
-    6. Build without the game's data
-    7. Show what a release build would do, without building anything
-    8. Clean build: empty PyInstaller's cache first, for when a build behaves oddly
-    9. Build with a console window, to see why the game will not start
+    4. Build without the game's data
+    5. Show what a release build would do, without building anything
+    6. Clean build: empty PyInstaller's cache first, for when a build behaves oddly
+    7. Build with a console window, to see why the game will not start
     0. Quit
 
 Type the number and press Enter. A choice that makes the Android app asks
@@ -2061,7 +2058,7 @@ changelog; with no key it makes a test build,
 `dist\AudioDefence-Android-<version>-TEST.apk`, which cannot install over a
 release.
 
-Each choice is one or two of the options in the table below, and they still
+Each choice but the first is one of the options in the table below, and they still
 work typed out — `py compiler.py --no-package` builds straight away with no
 menu. Two are typed only: `--test`, and `--key`, which the menu asks for. Run with no
 options and nothing to type into — from a script — it goes straight to the
@@ -2078,7 +2075,6 @@ is no cross-compiling to another system.
 
 | option | what it does |
 |---|---|
-| `--onefile` | one executable instead of one folder — see below before you reach for it. On its own it is a release, as the plain build is: the changelog filed, zipped, and the Android app too |
 | `--no-game` | do not copy the game's data; the build then needs `--game PATH` to find it |
 | `--console` | keep a console window beside the game, where a failed start-up prints its traceback |
 | `--clean` | empty both of PyInstaller's working places first — this project's `build\` folder and the shared cache in `%LOCALAPPDATA%\pyinstaller` — when a rebuild behaves oddly. `dist\` is untouched, and so is everything in the repository |
@@ -2113,7 +2109,7 @@ In order:
   have.
 
 The release build — choice 1, or `py compiler.py` with no options from a
-script, and the one-file release, choice 4 — does three things to the repository before it copies anything:
+script — does three things to the repository before it copies anything:
 
 - the lines under `unrelease:` move to the entry headed exactly as `VERSION`
   says, build number and all: `26.09.21-1:`. If that entry is already there —
@@ -2137,7 +2133,7 @@ rest, and the test build typed out, or any of their options typed out — leaves
 exactly as it is, because those builds are for trying something, not for
 releasing it, and they end by saying there is no need to commit. If such a
 build is zipped, it says so: its changelog still opens with `unrelease:`.
-Choice 7, *Show what a release build would do*, reads out what the release
+Choice 5, *Show what a release build would do*, reads out what the release
 build would do to the changelog without writing anything.
 
 `VERSION` is **`YY.MM.DD-XX`**: last two digits of the year, month, day, and
@@ -2191,15 +2187,6 @@ PyInstaller unpacks, so `assets/hrtf` and `vendor/` need no copy.
 
 `changelog.txt` is copied next to the executable as well, so whoever plays the
 build can read what changed without the repository.
-
-### One folder, not one file
-
-The default is a folder, and that is the right shape here. `--onefile` gives a
-single executable that unpacks its whole payload — Python, pygame, numpy and
-av's FFmpeg, well over 100 MB of it — into `%TEMP%` at every launch, which is
-seconds of silence before the game says anything. The one-folder build starts
-at once. (One file does work: the game's data is still looked for beside the
-executable, not inside the payload.)
 
 ### Checking the result
 

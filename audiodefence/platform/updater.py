@@ -279,7 +279,7 @@ def release_list_path() -> str:
 
 def release_files() -> list:
     """The files this build was released with, relative to the install folder with '/' between folders;
-    empty for a checkout, or a build made without the list (a one-file build, or one from before it)."""
+    empty for a checkout, or a build made without the list (one from before it)."""
     try:
         with open(release_list_path(), encoding='utf-8') as fh:
             return [line.strip() for line in fh if line.strip()]

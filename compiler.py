@@ -2,12 +2,10 @@
 
 Double-click this file, or run py compiler.py with nothing after it, and it offers a numbered menu of
 builds, then waits for Enter at the end so you can hear how it went.  Its first choice is the release
-build.  Every other choice is one of these flags, or two of them, and they still work typed out:
+build.  Every other choice is one of these flags, and they still work typed out:
 
     py compiler.py --android      the Android app alone, leaving the changelog as it is
     py compiler.py --no-package   the folder alone, without the release zip
-    py compiler.py --onefile      a single executable instead (unpacks itself at every launch); on its own
-                                  it is a release, as the plain build is
     py compiler.py --no-game      leave the game's data out
     py compiler.py --dry-run      say what a build would do, build nothing
     py compiler.py --clean        empty PyInstaller's cache first
@@ -158,14 +156,10 @@ def file_list_path(dest_root: str, app: bool) -> str:
     return os.path.join(dest_root, '_internal', updater.RELEASE_LIST)
 
 
-def write_file_list(dest_root: str, app: bool, onefile: bool) -> None:
+def write_file_list(dest_root: str, app: bool) -> None:
     """The list of the files this build is made of, inside it, so the game can tell when one of them has
     gone missing without asking GitHub (user request, 2026-09-29; updater.missing_files).  Written last,
-    once everything is in the folder, and before the Mac app is signed.  A one-file build unpacks itself
-    somewhere new at every start, so there is nowhere in it for the list, and it goes without."""
-    if onefile:
-        say('a one-file build has no list of its files, so it cannot tell when one is missing.')
-        return
+    once everything is in the folder, and before the Mac app is signed."""
     path = file_list_path(dest_root, app)
     own = os.path.relpath(path, dest_root).replace(os.sep, '/')
     names = [name for name in build_files(dest_root) if name != own]
@@ -400,16 +394,14 @@ def command(args, baked_folder: str) -> list[str]:
         # no console window beside the game's own; a failed start-up writes crash.txt and says so instead.
         # On the Mac this is also what makes an .app of it
         cmd += ['--windowed']
-    if args.onefile:
-        cmd += ['--onefile']
     if args.clean:
         cmd += ['--clean']
     return cmd + [ENTRY]
 
 
-def output_dir(args) -> str:
+def output_dir() -> str:
     """Where the executable lands, and so where the game's data goes beside it."""
-    return os.path.join(HERE, 'dist') if args.onefile else os.path.join(HERE, 'dist', NAME)
+    return os.path.join(HERE, 'dist', NAME)
 
 
 def executable(dest_root: str, args) -> str:
@@ -946,8 +938,6 @@ def build_android(release: bool, given: str = '') -> tuple[int, str]:
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(
         prog='compiler.py', description='build Audio Defence with PyInstaller, and the Android app with Gradle')
-    parser.add_argument('--onefile', action='store_true',
-                        help='one executable instead of one folder (unpacks itself at every launch)')
     parser.add_argument('--no-game', action='store_true',
                         help="do not copy the game's data next to the executable")
     parser.add_argument('--console', action='store_true',
@@ -974,12 +964,7 @@ def main(argv=None) -> int:
         say()
         say(commit_notice([]))
         return status
-    if host.MAC and args.onefile:
-        say('--onefile is not offered on the Mac: a one-file app unpacks itself at every launch, which costs '
-            'tens of seconds there, and an .app is one thing to double-click already.')
-        return 2
-    # a plain build is a release, as is a one-file build zipped: only then is the changelog filed under the
-    # version (user request, 2026-10-01: one-file was a try-out build until then)
+    # a plain build is a release: only then is the changelog filed under the version
     flagged = any((args.no_game, args.console, args.clean, args.test, args.no_package))
     plain = not flagged and not args.dry_run
 
@@ -1005,7 +990,7 @@ def main(argv=None) -> int:
             say("the game's data would not be copied.")
         else:
             say("the game's data would then be copied into %s"
-                % game_dest(output_dir(args), host.MAC and not args.console))
+                % game_dest(output_dir(), host.MAC and not args.console))
         for name, shipped_as in SIDE_FILES:
             say('%s would be copied beside the executable%s%s'
                 % (name, '' if shipped_as == name else ', as %s' % shipped_as,
@@ -1013,11 +998,8 @@ def main(argv=None) -> int:
         for md_name, page in GENERATED_PAGES:
             say('%s would be built there from %s' % (page, md_name))
         say('the language files would be copied into localization there, with an empty template.json')
-        if args.onefile:
-            say('a one-file build would have no list of its files, so it could not tell when one is missing')
-        else:
-            say('and a list of every file of the build would go into it, as %s'
-                % os.path.relpath(file_list_path(output_dir(args), host.MAC and not args.console), HERE))
+        say('and a list of every file of the build would go into it, as %s'
+            % os.path.relpath(file_list_path(output_dir(), host.MAC and not args.console), HERE))
         if flagged:
             say('the changelog would be copied as it is, because a build with a flag leaves it alone.')
         else:                                           # what the same command without --dry-run would do
@@ -1055,7 +1037,7 @@ def main(argv=None) -> int:
         return 1
     say('built in %.0f seconds.' % (time.perf_counter() - started))
 
-    dest_root = output_dir(args)
+    dest_root = output_dir()
     app = host.MAC and not args.console
     if app:
         arrange_mac_app(dest_root)
@@ -1067,7 +1049,7 @@ def main(argv=None) -> int:
     copy_languages(dest_root)
     if plain:
         strip_shipped_changelog(dest_root)
-    write_file_list(dest_root, app, args.onefile)
+    write_file_list(dest_root, app)
     if app and not finish_mac_app(dest_root, baked):
         return 1
 
@@ -1108,15 +1090,11 @@ MENU = (                                                # in this order at the u
     ('Release build: file the changelog under the version, build, zip, then build the Android app', []),
     ('Android build: the Android app alone, leaving the changelog as it is', ['--android']),
     ('Build without the zip', ['--no-package']),
-    ('One-file build, zipped, as a release: the changelog filed, then the Android app too', ['--onefile']),
-    ('One-file build without the zip', ['--onefile', '--no-package']),
     ("Build without the game's data", ['--no-game']),
     ('Show what a release build would do, without building anything', ['--dry-run']),
     ("Clean build: empty PyInstaller's cache first, for when a build behaves oddly", ['--clean']),
     ('Build with a console window, to see why the game will not start', ['--console']),
 )
-if host.MAC:                                            # not offered there: see main()
-    MENU = tuple(choice for choice in MENU if '--onefile' not in choice[1])
 
 
 def makes_apk(flags: list) -> bool:
